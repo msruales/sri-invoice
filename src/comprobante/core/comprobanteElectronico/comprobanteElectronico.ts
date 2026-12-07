@@ -4,7 +4,7 @@ import { Impuesto } from '../impuesto/impuesto';
 import { DetalleBase } from '../detalle/detalleBase';
 import { formatNumber, generateAccessKey, preciseCalculation } from '../../utils';
 import { ExpandObject } from 'xmlbuilder2/lib/interfaces';
-import { create } from 'xmlbuilder2';
+import { documentoXml } from '../xml/secciones';
 import { CONSUMIDOR_FINAL_ID, ValidadorComprobante } from '../validaciones';
 
 export interface IComprobanteElectronico {
@@ -64,7 +64,11 @@ export function withCodDoc(
   return copy;
 }
 
-export abstract class ComprobanteElectronico {
+/**
+ * Base de los comprobantes. TDetalle es el tipo de detalle que admite cada
+ * comprobante (DetalleFactura, DetalleNotaCredito).
+ */
+export abstract class ComprobanteElectronico<TDetalle extends DetalleBase = DetalleBase> {
   protected infoTributaria: InfoTributaria;
   protected fechaEmision: string;
   protected dirEstablecimiento?: string;
@@ -74,7 +78,7 @@ export abstract class ComprobanteElectronico {
   protected moneda = 'DOLAR';
   protected _obligadoContabilidad = false;
 
-  detalles: DetalleBase[] = [];
+  detalles: TDetalle[] = [];
 
   protected _accessKey = '';
 
@@ -192,7 +196,7 @@ export abstract class ComprobanteElectronico {
     }, []);
   }
 
-  addDetalle(detalle: DetalleBase): void {
+  addDetalle(detalle: TDetalle): void {
     this.detalles.push(detalle);
   }
 
@@ -271,17 +275,23 @@ export abstract class ComprobanteElectronico {
     return v;
   }
 
-  protected generateXml(content: string | ExpandObject) {
-    const document = create(content);
-    const xml = document.end({
-      prettyPrint: true,
-      headless: true,
-    });
-    return `<?xml version="1.0" encoding="UTF-8"?>\n${xml}`;
+
+  /**
+   * XML del comprobante (sin firmar) y su clave de acceso: arma el contenido,
+   * valida las reglas del SRI y lo serializa.
+   */
+  generateComprobanteXml(): { invoiceXml: string; accessKey: string } {
+    const accessKey = this.accessKey;
+    const contenido = this.contenidoXml(accessKey);
+    this.validar();
+    return { invoiceXml: documentoXml(contenido), accessKey };
   }
 
-  /** XML del comprobante (sin firmar) y su clave de acceso. */
-  abstract generateComprobanteXml(): { invoiceXml: string; accessKey: string };
+  /** Objeto del comprobante para el XML (raíz, secciones y detalles). */
+  protected abstract contenidoXml(claveAcceso: string): ExpandObject;
+
+  /** Valida las reglas de la ficha técnica; lanza un error con todos los problemas. */
+  protected abstract validar(): void;
 
   /** Observaciones para infoAdicional; las subclases que las admiten la sobrescriben. */
   protected observacionesInfoAdicional(): string | undefined {

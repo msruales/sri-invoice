@@ -5,12 +5,13 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc --skipLibCheck",
-    "test": "npm run build && jest",
+    "test": "npm run build && npm run test:tipos && jest",
     "prepare": "npm run build",
     "prepublishOnly": "npm run test",
     "publish:patch": "npm version patch && npm publish",
     "publish:minor": "npm version minor && npm publish",
-    "publish:major": "npm version major && npm publish"
+    "publish:major": "npm version major && npm publish",
+    "test:tipos": "tsc --noEmit --strict --skipLibCheck --esModuleInterop --resolveJsonModule --target es2022 --module commonjs --moduleResolution node test/tipos.ts"
   },
   "repository": {
     "type": "git",

@@ -1,6 +1,7 @@
 import { DetalleFactura, Pago } from '../';
-import { Invoice } from '../types';
-import { formatCantidad, formatNumber, preciseCalculation } from '../../utils';
+import { DetailInvoice, Invoice } from '../types';
+import { formatNumber, preciseCalculation } from '../../utils';
+import { detalleXml, infoTributariaXml } from '../xml/secciones';
 import { ValidadorComprobante } from '../validaciones';
 import {
   ComprobanteElectronico,
@@ -16,7 +17,7 @@ export interface IFactura extends IComprobanteElectronico {
     placa?: string;
 }
 
-export class Factura extends ComprobanteElectronico {
+export class Factura extends ComprobanteElectronico<DetalleFactura> {
   private contribuyenteEspecial?: number | null;
   private direccionComprador: string;
   private observaciones?: string;
@@ -24,7 +25,6 @@ export class Factura extends ComprobanteElectronico {
 
   private _propina = 0.0;
   private pagos: Pago[] = [];
-  detalles: DetalleFactura[] = [];
 
   constructor({
     infoTributaria,
@@ -120,29 +120,12 @@ export class Factura extends ComprobanteElectronico {
     return formatNumber(total);
   }
 
-  generateComprobanteXml(): { invoiceXml: string; accessKey: string } {
-    const accessKeyGenerated = this.accessKey;
-    const invoiceObject: Invoice = {
+  protected contenidoXml(claveAcceso: string): Invoice {
+    return {
       factura: {
         '@id': 'comprobante',
         '@version': '1.1.0',
-        'infoTributaria': {
-          ambiente: this.infoTributaria.ambiente,
-          tipoEmision: this.infoTributaria.tipoEmision,
-          razonSocial: this.infoTributaria.razonSocial,
-          nombreComercial: this.infoTributaria.nombreComercial,
-          ruc: this.infoTributaria.ruc,
-          claveAcceso: accessKeyGenerated,
-          codDoc: this.infoTributaria.codDoc,
-          estab: this.infoTributaria.codEstablecimiento,
-          ptoEmi: this.infoTributaria.codPtoEmision,
-          secuencial: this.infoTributaria.secuencial,
-          dirMatriz: this.infoTributaria.dirMatriz,
-          // Orden de la ficha: regimenMicroempresas, agenteRetencion, contribuyenteRimpe
-          regimenMicroempresas: this.infoTributaria.regimenMicroempresas,
-          agenteRetencion: this.infoTributaria.agenteRetencion,
-          contribuyenteRimpe: this.infoTributaria.contribuyenteRimpe,
-        },
+        'infoTributaria': infoTributariaXml(this.infoTributaria, claveAcceso),
         'infoFactura': {
           fechaEmision: this.fechaEmision,
           dirEstablecimiento: this.dirEstablecimiento,
@@ -178,30 +161,14 @@ export class Factura extends ComprobanteElectronico {
           },
         },
         'detalles': {
-          detalle: this.detalles.map((detalle) => ({
-            codigoPrincipal: detalle.codigoPrincipal,
-            codigoAuxiliar: detalle.codigoAuxiliar,
-            descripcion: detalle.descripcion,
-            cantidad: formatCantidad(detalle.cantidad),
-            precioUnitario: detalle.precioUnitario,
-            descuento: detalle.descuento,
-            precioTotalSinImpuesto: formatNumber(
-              detalle.precioTotalSinImpuesto,
-            ),
-            impuestos: {
-              impuesto: detalle.impuestos.map((impuesto) => ({
-                codigo: impuesto.codigo,
-                codigoPorcentaje: impuesto.codigoPorcentaje,
-                tarifa: impuesto.tarifaXml(),
-                baseImponible: impuesto.baseImponible,
-                valor: impuesto.valor,
-              })),
-            },
-          })),
+          detalle: this.detalles.map((detalle) => detalleXml(detalle) as unknown as DetailInvoice),
         },
         'infoAdicional': this.construirInfoAdicional(this.observaciones),
       },
     };
+  }
+
+  protected validar(): void {
     this.checkPago();
     this.validarComun(new ValidadorComprobante())
       .regla(
@@ -225,8 +192,6 @@ export class Factura extends ComprobanteElectronico {
         'unidadTiempo de pago supera 10 caracteres',
       )
       .lanzarSiHayErrores('Factura');
-    const invoiceXml = this.generateXml(invoiceObject);
-    const accessKey = accessKeyGenerated;
-    return { invoiceXml, accessKey };
   }
+
 }
