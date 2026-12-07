@@ -1,28 +1,40 @@
 import { createClient, Client } from 'soap';
 
 export interface SoapOptions {
-  /** Tiempo máximo por petición HTTP (WSDL u operación), en ms. */
-  timeoutMs?: number;
-  /** Reintentos adicionales al descargar el WSDL (el comprobante aún no se ha enviado). */
-  retries?: number;
+  /** Timeout de la descarga del WSDL, en ms. */
+  wsdlTimeoutMs?: number;
+  /** Reintentos adicionales al descargar el WSDL (aún no se ha enviado nada al SRI). */
+  wsdlRetries?: number;
   /** Espera inicial entre reintentos, en ms; se duplica en cada intento. */
   retryDelayMs?: number;
+  /**
+   * Timeout de la operación SOAP, en ms.
+   * Recepción: sin límite por defecto, como antes, para no cortar un envío
+   * que el SRI sí recibió. Autorización: 10 s por defecto.
+   */
+  operationTimeoutMs?: number;
+  /** Reintentos adicionales de la consulta de autorización (solo lectura). */
+  authorizationRetries?: number;
 }
 
-const DEFAULT_OPTIONS: Required<SoapOptions> = {
-  timeoutMs: 15000,
-  retries: 2,
+// Peor caso de la autorización con estos valores: WSDL 3 x 8 s + 1 s + 2 s,
+// más consulta 2 x 10 s + 1 s ≈ 48 s, por debajo de los 60 s de una función HTTP.
+const DEFAULT_OPTIONS = {
+  wsdlTimeoutMs: 8000,
+  wsdlRetries: 2,
   retryDelayMs: 1000,
+  authorizationRetries: 1,
 };
 
 // Un cliente por URL de WSDL, reutilizado entre llamadas de la misma instancia.
+// Se configura con las opciones de la primera llamada para esa URL.
 const clientCache = new Map<string, Promise<Client>>();
 
-function withDefaults(options: SoapOptions = {}): Required<SoapOptions> {
+export function resolveSoapOptions(options: SoapOptions = {}) {
   return { ...DEFAULT_OPTIONS, ...options };
 }
 
-function sleep(ms: number) {
+export function soapSleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
@@ -47,15 +59,15 @@ export function getSoapClient(url: string, options: SoapOptions = {}): Promise<C
   const cached = clientCache.get(url);
   if (cached) return cached;
 
-  const { timeoutMs, retries, retryDelayMs } = withDefaults(options);
+  const { wsdlTimeoutMs, wsdlRetries, retryDelayMs } = resolveSoapOptions(options);
   const clientPromise = (async () => {
     let lastError: unknown;
-    for (let attempt = 0; attempt <= retries; attempt++) {
+    for (let attempt = 0; attempt <= wsdlRetries; attempt++) {
       try {
-        return await createClientOnce(url, timeoutMs);
+        return await createClientOnce(url, wsdlTimeoutMs);
       } catch (error) {
         lastError = error;
-        if (attempt < retries) await sleep(retryDelayMs * 2 ** attempt);
+        if (attempt < wsdlRetries) await soapSleep(retryDelayMs * 2 ** attempt);
       }
     }
     throw lastError;
@@ -66,12 +78,12 @@ export function getSoapClient(url: string, options: SoapOptions = {}): Promise<C
   return clientPromise;
 }
 
-/** Ejecuta una operación SOAP una sola vez, con timeout. */
+/** Ejecuta una operación SOAP una sola vez; sin timeout si no se indica. */
 export function callSoapOperation(
   client: Client,
   operation: string,
   params: Record<string, unknown>,
-  timeoutMs: number,
+  timeoutMs?: number,
 ): Promise<any> {
   return new Promise((resolve, reject) => {
     const method = client[operation];
@@ -79,6 +91,7 @@ export function callSoapOperation(
       reject(new Error(`La operación SOAP ${operation} no existe en el WSDL`));
       return;
     }
+    const requestOptions = timeoutMs ? { timeout: timeoutMs } : {};
     method.call(
       client,
       params,
@@ -89,14 +102,15 @@ export function callSoapOperation(
         }
         resolve(result);
       },
-      { timeout: timeoutMs },
+      requestOptions,
     );
   });
 }
 
-/** Vacía la caché de clientes (útil en tests o si cambia el WSDL). */
+/**
+ * Vacía la caché de clientes de esta librería (útil en tests).
+ * La librería soap mantiene además su propia caché interna del WSDL.
+ */
 export function clearSoapClientCache(): void {
   clientCache.clear();
 }
-
-export { withDefaults as resolveSoapOptions, sleep as soapSleep };
