@@ -4,6 +4,7 @@ import { DetalleBase } from '../detalle/detalleBase';
 import { formatNumber, generateAccessKey, preciseCalculation } from '../../utils';
 import { ExpandObject } from 'xmlbuilder2/lib/interfaces';
 import { create } from 'xmlbuilder2';
+import { CONSUMIDOR_FINAL_ID, ValidadorComprobante } from '../validaciones';
 
 export interface IComprobanteElectronico {
     infoTributaria: InfoTributaria;
@@ -24,6 +25,37 @@ export interface IComprobanteElectronico {
     moneda?: string;
     correoComprador?: string;
     telefonoComprador?: string;
+    /**
+     * RUC del proveedor del sistema de facturación (ficha técnica, Anexo 26).
+     * Se emite como campoAdicional nombre="RUC Proveedor".
+     */
+    rucProveedor?: string;
+    /** Campos adicionales libres (p. ej. "Gran Contribuyente", Anexo 24). */
+    camposAdicionales?: CampoAdicional[];
+}
+
+export interface CampoAdicional {
+    nombre: string;
+    valor: string;
+}
+
+/** Máximo de campos adicionales en infoAdicional (ficha técnica 9.10). */
+export const MAX_CAMPOS_ADICIONALES = 15;
+
+/**
+ * Copia superficial del InfoTributaria con otro codDoc, sin mutar el original.
+ * Funciona con instancias de la clase y con objetos planos.
+ */
+export function withCodDoc(
+  infoTributaria: InfoTributaria,
+  codDoc: InfoTributaria['codDoc'],
+): InfoTributaria {
+  const copy: InfoTributaria = Object.assign(
+    Object.create(Object.getPrototypeOf(infoTributaria)),
+    infoTributaria,
+  );
+  copy.codDoc = codDoc;
+  return copy;
 }
 
 export class ComprobanteElectronico {
@@ -42,6 +74,8 @@ export class ComprobanteElectronico {
 
   protected correoComprador: string | undefined;
   protected telefonoComprador?: string;
+  protected rucProveedor?: string;
+  protected camposAdicionales: CampoAdicional[] = [];
 
   constructor({
     infoTributaria,
@@ -54,6 +88,8 @@ export class ComprobanteElectronico {
     obligadoContabilidad = false,
     telefonoComprador,
     correoComprador,
+    rucProveedor,
+    camposAdicionales = [],
   }: IComprobanteElectronico) {
     this.infoTributaria = infoTributaria;
     this.fechaEmision = fechaEmision;
@@ -65,6 +101,8 @@ export class ComprobanteElectronico {
     this._obligadoContabilidad = obligadoContabilidad;
     this.correoComprador = correoComprador;
     this.telefonoComprador = telefonoComprador;
+    this.rucProveedor = rucProveedor;
+    this.camposAdicionales = camposAdicionales;
   }
 
   get obligadoContabilidad(): 'SI' | 'NO' {
@@ -110,10 +148,13 @@ export class ComprobanteElectronico {
 
   calcTotalConImpuestos(): Impuesto[] {
     const concatImpuesto = this.concatImpuestos();
-    // Agrupar los impuestos por `codigoPorcentaje` y sumar sus valores
+    // Agrupar por impuesto (codigo + codigoPorcentaje + tarifa) y sumar sus valores
     return concatImpuesto.reduce((acc: Impuesto[], impuesto) => {
       const impuestoExistente = acc.find(
-        (item) => item.codigoPorcentaje === impuesto.codigoPorcentaje,
+        (item) =>
+          item.codigo === impuesto.codigo &&
+          item.codigoPorcentaje === impuesto.codigoPorcentaje &&
+          item.tarifa === impuesto.tarifa,
       );
 
       if (impuestoExistente) {
@@ -150,6 +191,76 @@ export class ComprobanteElectronico {
     if (!regex.test(fechaEmision)) {
       throw new Error('Formato de fecha invalido');
     }
+  }
+
+  /**
+   * Campos de infoAdicional: teléfono, email, observaciones, campos libres y
+   * RUC Proveedor (Anexo 26). Devuelve undefined si no hay ninguno.
+   */
+  protected construirInfoAdicional(observaciones?: string) {
+    const campos = [
+      this.telefonoComprador && { '@nombre': 'Telefono', '#': this.telefonoComprador },
+      this.correoComprador && { '@nombre': 'Email', '#': this.correoComprador },
+      observaciones && { '@nombre': 'Observaciones', '#': observaciones },
+      ...this.camposAdicionales.map((campo) => ({ '@nombre': campo.nombre, '#': campo.valor })),
+      this.rucProveedor && { '@nombre': 'RUC Proveedor', '#': this.rucProveedor },
+    ].filter(Boolean) as { '@nombre': string; '#': string }[];
+    return campos.length > 0 ? { campoAdicional: campos } : undefined;
+  }
+
+  /** Reglas de la ficha técnica comunes a factura y nota de crédito. */
+  protected validarComun(v: ValidadorComprobante): ValidadorComprobante {
+    const it = this.infoTributaria;
+    v.regla(/^\d{13}$/.test(String(it.ruc)), 'ruc debe tener 13 dígitos')
+      .maxLength('razonSocial', it.razonSocial, 300)
+      .maxLength('nombreComercial', it.nombreComercial, 300)
+      .maxLength('dirMatriz', it.dirMatriz, 300)
+      .maxLength('agenteRetencion', it.agenteRetencion, 8)
+      .maxLength('dirEstablecimiento', this.dirEstablecimiento, 300)
+      .maxLength('razonSocialComprador', this.razonSocialComprador, 300)
+      .maxLength('identificacionComprador', this.identificacionComprador, 20)
+      .maxLength('correoComprador', this.correoComprador, 300)
+      .maxLength('telefonoComprador', this.telefonoComprador, 300)
+      .regla(this.detalles.length > 0, 'debe tener al menos un detalle')
+      .regla(
+        this.rucProveedor === undefined || /^\d{13}$/.test(String(this.rucProveedor)),
+        'rucProveedor debe tener 13 dígitos',
+      );
+
+    const infoAdicional = this.construirInfoAdicional((this as any).observaciones);
+    const campos = infoAdicional?.campoAdicional ?? [];
+    v.regla(
+      campos.length <= MAX_CAMPOS_ADICIONALES,
+      `infoAdicional admite máximo ${MAX_CAMPOS_ADICIONALES} campos (hay ${campos.length})`,
+    );
+    this.camposAdicionales.forEach((campo, i) => {
+      v.regla(Boolean(campo?.nombre && String(campo.nombre).trim()), `campo adicional ${i + 1}: nombre vacío`)
+        .regla(Boolean(campo?.valor !== undefined && String(campo.valor).trim()), `campo adicional ${i + 1}: valor vacío`)
+        .maxLength(`campo adicional ${i + 1}: nombre`, campo?.nombre, 300)
+        .maxLength(`campo adicional ${i + 1}: valor`, campo?.valor, 300);
+    });
+
+    if (this.tipoIdentificacionComprador === '07') {
+      v.regla(
+        this.identificacionComprador === CONSUMIDOR_FINAL_ID,
+        `consumidor final (07) requiere identificacionComprador ${CONSUMIDOR_FINAL_ID}`,
+      );
+    }
+
+    this.detalles.forEach((detalle, i) => {
+      const d = detalle as any;
+      const n = `detalle ${i + 1}`;
+      const numeroValido = (valor: unknown) => Number.isFinite(Number(valor)) && Number(valor) >= 0;
+      v.regla(numeroValido(d.cantidad), `${n}: cantidad no es un número válido`)
+        .regla(numeroValido(d.precioUnitario), `${n}: precioUnitario no es un número válido`)
+        .regla(numeroValido(d.descuento), `${n}: descuento no es un número válido`);
+      v.maxLength(`${n}: descripcion`, d.descripcion, 300)
+        .maxLength(`${n}: codigoPrincipal`, d.codigoPrincipal, 25)
+        .maxLength(`${n}: codigoAuxiliar`, d.codigoAuxiliar, 25)
+        .maxLength(`${n}: codigoInterno`, d.codigoInterno, 25)
+        .maxLength(`${n}: codigoAdicional`, d.codigoAdicional, 25);
+    });
+    return v;
   }
 
   protected generateXml(content: string | ExpandObject) {

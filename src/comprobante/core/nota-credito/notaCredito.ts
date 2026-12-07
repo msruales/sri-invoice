@@ -2,9 +2,11 @@ import { NoteCredit } from '../types';
 import {
   ComprobanteElectronico,
   IComprobanteElectronico,
+  withCodDoc,
 } from '../comprobanteElectronico/comprobanteElectronico';
 import { DetalleNotaCredito } from '../detalle/detalleNotaCredito';
-import { formatNumber, preciseCalculation } from '../../utils';
+import { formatCantidad, formatNumber, preciseCalculation } from '../../utils';
+import { ValidadorComprobante } from '../validaciones';
 
 export interface INotaCredito extends IComprobanteElectronico {
     rise?: string;
@@ -44,6 +46,8 @@ export class NotaCredito extends ComprobanteElectronico {
     motivo,
     correoComprador,
     telefonoComprador,
+    rucProveedor,
+    camposAdicionales,
   }: INotaCredito) {
     super({
       correoComprador,
@@ -52,12 +56,16 @@ export class NotaCredito extends ComprobanteElectronico {
       dirEstablecimiento,
       fechaEmision,
       contribuyenteEspecial,
-      infoTributaria,
+      // Copia con codDoc propio: no se muta el InfoTributaria del llamador
+      infoTributaria: withCodDoc(infoTributaria, '04'),
       identificacionComprador,
       tipoIdentificacionComprador,
       razonSocialComprador,
       obligadoContabilidad,
+      rucProveedor,
+      camposAdicionales,
     });
+    this.contribuyenteEspecial = contribuyenteEspecial;
     this.correoComprador = correoComprador;
     this.telefonoComprador = telefonoComprador;
     this.codDocModificado = codDocModificado;
@@ -65,7 +73,6 @@ export class NotaCredito extends ComprobanteElectronico {
     this.numDocModificado = numDocModificado;
     this.fechaEmisionDocSustento = fechaEmisionDocSustento;
     this.motivo = motivo;
-    this.infoTributaria.codDoc = '04';
   }
 
   get totalDescuento(): string {
@@ -105,6 +112,10 @@ export class NotaCredito extends ComprobanteElectronico {
           ptoEmi: this.infoTributaria.codPtoEmision,
           secuencial: this.infoTributaria.secuencial,
           dirMatriz: this.infoTributaria.dirMatriz,
+          // Orden de la ficha: regimenMicroempresas, agenteRetencion, contribuyenteRimpe
+          regimenMicroempresas: this.infoTributaria.regimenMicroempresas,
+          agenteRetencion: this.infoTributaria.agenteRetencion,
+          contribuyenteRimpe: this.infoTributaria.contribuyenteRimpe,
         },
         'infoNotaCredito': {
           fechaEmision: this.fechaEmision,
@@ -136,7 +147,7 @@ export class NotaCredito extends ComprobanteElectronico {
             codigoInterno: detalle.codigoInterno,
             codigoAdicional: detalle.codigoAdicional,
             descripcion: detalle.descripcion,
-            cantidad: detalle.cantidad,
+            cantidad: formatCantidad(detalle.cantidad),
             precioUnitario: detalle.precioUnitario,
             descuento: detalle.descuento,
             precioTotalSinImpuesto: formatNumber(
@@ -146,32 +157,25 @@ export class NotaCredito extends ComprobanteElectronico {
               impuesto: detalle.impuestos.map((impuesto) => ({
                 codigo: impuesto.codigo,
                 codigoPorcentaje: impuesto.codigoPorcentaje,
-                tarifa: String(Number(impuesto.tarifa) * 100),
+                tarifa: impuesto.tarifaXml(),
                 baseImponible: impuesto.baseImponible,
                 valor: impuesto.valor,
               })),
             },
           })),
         },
-        // @ts-ignore
-        'infoAdicional':
-                    this.telefonoComprador || this.correoComprador ?
-                      {
-                        campoAdicional: [
-                          this.telefonoComprador && {
-                            '@nombre': 'Telefono',
-                            '#': this.telefonoComprador,
-                          },
-                          this.correoComprador && {
-                            '@nombre': 'Email',
-                            '#': this.correoComprador,
-                          },
-                        ],
-                      } :
-                      undefined,
+        'infoAdicional': this.construirInfoAdicional(),
       },
     };
 
+    this.validarComun(new ValidadorComprobante())
+      .regla(
+        this.tipoIdentificacionComprador !== '07',
+        'la nota de crédito no admite consumidor final (07); identifique al comprador',
+      )
+      .maxLength('motivo', this.motivo, 300)
+      .maxLength('contribuyenteEspecial', this.contribuyenteEspecial, 13)
+      .lanzarSiHayErrores('Nota de crédito');
     const invoiceXml = this.generateXml(invoiceObject);
     const accessKey = accessKeyGenerated;
     return { invoiceXml, accessKey };

@@ -8,25 +8,25 @@
   {
     "codigo": 2,
     "codigoPorcentaje": 2,
-    "tarifa": 0.12,
+    "tarifa": 12,
     "descripción": "12%"
   },
   {
     "codigo": 2,
     "codigoPorcentaje": 3,
-    "tarifa": 0.14,
+    "tarifa": 14,
     "descripción": "14%"
   },
   {
     "codigo": 2,
     "codigoPorcentaje": 4,
-    "tarifa": 0.15,
+    "tarifa": 15,
     "descripción": "15%"
   },
   {
     "codigo": 2,
     "codigoPorcentaje": 5,
-    "tarifa": 0.05,
+    "tarifa": 5,
     "descripción": "05%"
   },
   {
@@ -50,7 +50,7 @@
   {
     "codigo": 2,
     "codigoPorcentaje": 10,
-    "tarifa": 0.13,
+    "tarifa": 13,
     "descripción": "13%"
   }
 ]

@@ -427,6 +427,273 @@ test('NotaCredito calcula valorModificacion igual que factura con descuentos e I
 });
 
 // ========================================
+// TESTS 11-17: regresiones de XML
+// ========================================
+const { InfoTributaria } = require('./dist/comprobante/core/info-tributaria/infoTributaria');
+
+function nuevaInfoTributaria(extra = {}) {
+  return new InfoTributaria({
+    ambiente: '1', razonSocial: 'EMISOR', ruc: '1790012345001',
+    nombreComercial: 'EMISOR', secuencial: 1, dirMatriz: 'Quito', ...extra,
+  });
+}
+
+function baseComprobante(infoTributaria, extra = {}) {
+  return {
+    infoTributaria, fechaEmision: '01/12/2025', dirEstablecimiento: 'Quito',
+    tipoIdentificacionComprador: '05', razonSocialComprador: 'Juan',
+    identificacionComprador: '1712345678', direccionComprador: 'Quito', ...extra,
+  };
+}
+
+function facturaSimple(extra = {}, infoExtra = {}, tarifa = 15, totalPago = 11.5) {
+  const f = new Factura(baseComprobante(nuevaInfoTributaria(infoExtra), extra));
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  d.addImpuesto(2, 4, tarifa);
+  f.addDetalle(d);
+  f.addPago(new Pago({ formaPago: '01', total: totalPago }));
+  return f;
+}
+
+test('contribuyenteEspecial llega al XML de factura y nota de crédito', () => {
+  const xml = facturaSimple({ contribuyenteEspecial: 5368 }).generateComprobanteXml().invoiceXml;
+  if (!xml.includes('<contribuyenteEspecial>5368</contribuyenteEspecial>')) {
+    throw new Error('Falta contribuyenteEspecial en factura');
+  }
+  const nc = new NotaCredito({
+    ...baseComprobante(nuevaInfoTributaria(), { contribuyenteEspecial: 5368 }),
+    fechaEmisionDocSustento: '01/12/2025', motivo: 'm', numDocModificado: '001-002-000000001',
+  });
+  const nd = new DetalleNotaCredito({ codigoInterno: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  nd.addImpuesto(2, 4, 15);
+  nc.addDetalle(nd);
+  if (!nc.generateComprobanteXml().invoiceXml.includes('<contribuyenteEspecial>5368</contribuyenteEspecial>')) {
+    throw new Error('Falta contribuyenteEspecial en nota de crédito');
+  }
+});
+
+test('addImpuesto sin tarifa usa la tarifa de la tabla (IVA 15% sobre 100 = 15.00)', () => {
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 100 });
+  d.addImpuesto(2, 4);
+  if (d.impuestos[0].valor !== '15.00') throw new Error(`IVA esperado 15.00, obtenido ${d.impuestos[0].valor}`);
+  const d2 = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 100 });
+  d2.addImpuesto(2, 8);
+  if (d2.impuestos[0].valor !== '8.00') throw new Error(`IVA 8% esperado 8.00, obtenido ${d2.impuestos[0].valor}`);
+});
+
+test('addImpuesto con impuesto desconocido y sin tarifa lanza error', () => {
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  let lanzo = false;
+  try { d.addImpuesto(3, 9999); } catch (e) { lanzo = true; }
+  if (!lanzo) throw new Error('Debió lanzar error');
+  d.addImpuesto(3, 9999, 10); // con tarifa explícita sí se acepta
+  if (d.impuestos.length !== 1) throw new Error('Debió agregar el impuesto personalizado');
+});
+
+test('tarifa en XML sin ruido de coma flotante', () => {
+  const xml = facturaSimple({}, {}, 14, 11.4).generateComprobanteXml().invoiceXml;
+  if (!/<tarifa>14<\/tarifa>/.test(xml)) throw new Error('Se esperaba <tarifa>14</tarifa>');
+  if (/14\.0000/.test(xml)) throw new Error('Tarifa con ruido de coma flotante');
+});
+
+test('NotaCredito emite RIMPE y agenteRetencion como la factura', () => {
+  const info = nuevaInfoTributaria({ contribuyenteRIMPE: 'CONTRIBUYENTE RÉGIMEN RIMPE', agenteRetencion: 1 });
+  const nc = new NotaCredito({
+    ...baseComprobante(info), fechaEmisionDocSustento: '01/12/2025', motivo: 'm',
+    numDocModificado: '001-002-000000001',
+  });
+  const nd = new DetalleNotaCredito({ codigoInterno: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  nd.addImpuesto(2, 4, 15);
+  nc.addDetalle(nd);
+  const xml = nc.generateComprobanteXml().invoiceXml;
+  if (!xml.includes('<contribuyenteRimpe>CONTRIBUYENTE RÉGIMEN RIMPE</contribuyenteRimpe>')) throw new Error('Falta contribuyenteRimpe');
+  if (!xml.includes('<agenteRetencion>1</agenteRetencion>')) throw new Error('Falta agenteRetencion');
+});
+
+test('Reutilizar un InfoTributaria no cambia el codDoc de otros comprobantes', () => {
+  const info = nuevaInfoTributaria();
+  const f = new Factura(baseComprobante(info));
+  new NotaCredito({ ...baseComprobante(info), fechaEmisionDocSustento: '01/12/2025', motivo: 'm' });
+  if (info.codDoc !== '01') throw new Error(`El InfoTributaria original fue mutado: ${info.codDoc}`);
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  d.addImpuesto(2, 4, 15);
+  f.addDetalle(d);
+  f.addPago(new Pago({ formaPago: '01', total: 11.5 }));
+  const { invoiceXml, accessKey } = f.generateComprobanteXml();
+  if (!invoiceXml.includes('<codDoc>01</codDoc>') || accessKey.slice(8, 10) !== '01') {
+    throw new Error('La factura salió con codDoc distinto de 01');
+  }
+});
+
+test('totalConImpuestos emite la tarifa en porcentaje (15, no 0.15)', () => {
+  const xml = facturaSimple().generateComprobanteXml().invoiceXml;
+  const total = xml.match(/<totalConImpuestos>[\s\S]*<\/totalConImpuestos>/)[0];
+  if (!/<tarifa>15<\/tarifa>/.test(total)) throw new Error(`totalConImpuestos: ${total}`);
+  if (/<tarifa>0\.15<\/tarifa>/.test(xml)) throw new Error('Quedó una tarifa en fracción');
+});
+
+test('infoTributaria respeta el orden de la ficha (regimenMicroempresas, agenteRetencion, contribuyenteRimpe)', () => {
+  const xml = facturaSimple({}, {
+    regimenMicroempresas: 'CONTRIBUYENTE RÉGIMEN MICROEMPRESAS',
+    agenteRetencion: 1, contribuyenteRIMPE: 'CONTRIBUYENTE RÉGIMEN RIMPE',
+  }).generateComprobanteXml().invoiceXml;
+  const a = xml.indexOf('<regimenMicroempresas>'), b = xml.indexOf('<agenteRetencion>'), c = xml.indexOf('<contribuyenteRimpe>');
+  if (!(xml.indexOf('</dirMatriz>') < a && a < b && b < c && c < xml.indexOf('</infoTributaria>'))) {
+    throw new Error(`Orden incorrecto: ${a}, ${b}, ${c}`);
+  }
+});
+
+function esperaError(fn, texto) {
+  try { fn(); } catch (e) {
+    if (!e.message.includes(texto)) throw new Error(`Mensaje inesperado: ${e.message}`);
+    return;
+  }
+  throw new Error(`Debió fallar con "${texto}"`);
+}
+
+test('Valida consumidor final, longitudes y RUC antes de generar el XML', () => {
+  esperaError(() => facturaSimple({ tipoIdentificacionComprador: '07', identificacionComprador: '1712345678' })
+    .generateComprobanteXml(), 'consumidor final');
+  facturaSimple({ tipoIdentificacionComprador: '07', identificacionComprador: '9999999999999' }).generateComprobanteXml();
+  esperaError(() => facturaSimple({ razonSocialComprador: 'x'.repeat(301) }).generateComprobanteXml(), 'razonSocialComprador supera 300');
+  esperaError(() => facturaSimple({}, { ruc: '123' }).generateComprobanteXml(), 'ruc debe tener 13');
+  const f = new Factura(baseComprobante(nuevaInfoTributaria()));
+  const d = new DetalleFactura({ codigoPrincipal: 'C'.repeat(26), descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  d.addImpuesto(2, 4, 15); f.addDetalle(d); f.addPago(new Pago({ formaPago: '01', total: 11.5 }));
+  esperaError(() => f.generateComprobanteXml(), 'codigoPrincipal supera 25');
+});
+
+test('Nota de crédito no admite consumidor final', () => {
+  const nc = new NotaCredito({
+    ...baseComprobante(nuevaInfoTributaria(), { tipoIdentificacionComprador: '07', identificacionComprador: '9999999999999' }),
+    fechaEmisionDocSustento: '01/12/2025', motivo: 'm', numDocModificado: '001-002-000000001',
+  });
+  const nd = new DetalleNotaCredito({ codigoInterno: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  nd.addImpuesto(2, 4, 15); nc.addDetalle(nd);
+  esperaError(() => nc.generateComprobanteXml(), 'no admite consumidor final');
+});
+
+test('Redondeo mitad hacia arriba en centavos (13.70 x 15% = 2.06; 0.725 x 3 = 2.18)', () => {
+  const casos = [[13.70 * 0.15, 2.06], [0.725 * 3, 2.18], [1.005, 1.01], [2.675, 2.68], [-1.005, -1.01], [10, 10], [0.1 + 0.2, 0.3]];
+  for (const [entrada, esperado] of casos) {
+    if (preciseCalculation(entrada) !== esperado) throw new Error(`${entrada} -> ${preciseCalculation(entrada)}, esperado ${esperado}`);
+  }
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 13.70 });
+  d.addImpuesto(2, 4, 15);
+  if (d.impuestos[0].valor !== '2.06') throw new Error(`IVA de 13.70 al 15% = ${d.impuestos[0].valor}`);
+});
+
+test('totalConImpuestos agrupa por codigo + codigoPorcentaje + tarifa', () => {
+  const f = new Factura(baseComprobante(nuevaInfoTributaria()));
+  const a = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'a', cantidad: 1, precioUnitario: 10 });
+  a.addImpuesto(2, 4, 15);
+  const b = new DetalleFactura({ codigoPrincipal: '2', descripcion: 'b', cantidad: 1, precioUnitario: 10 });
+  b.addImpuesto(3, 4, 10);
+  f.addDetalle(a); f.addDetalle(b);
+  const grupos = f.calcTotalConImpuestos();
+  if (grupos.length !== 2) throw new Error(`Se esperaban 2 grupos, hay ${grupos.length}`);
+});
+
+test('importeTotal incluye la propina y se valida el 10%', () => {
+  const f = facturaSimple({ propina: 1 }, {}, 15, 12.5);
+  const xml = f.generateComprobanteXml().invoiceXml;
+  if (!xml.includes('<importeTotal>12.50</importeTotal>')) throw new Error('importeTotal sin propina');
+  esperaError(() => facturaSimple({ propina: 5 }, {}, 15, 16.5).generateComprobanteXml(), 'propina no puede superar');
+});
+
+test('cantidad sin ruido de coma flotante y pago con unidadTiempo null', () => {
+  const f = new Factura(baseComprobante(nuevaInfoTributaria()));
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 0.1 + 0.2, precioUnitario: 10 });
+  d.addImpuesto(2, 0);
+  f.addDetalle(d);
+  f.addPago(new Pago({ formaPago: '01', total: 3, unidadTiempo: null }));
+  const xml = f.generateComprobanteXml().invoiceXml;
+  if (!xml.includes('<cantidad>0.3</cantidad>')) throw new Error('cantidad con ruido');
+});
+
+test('Descuento NaN (Number(undefined)) da un error claro, no un XML con NaN', () => {
+  const f = new Factura(baseComprobante(nuevaInfoTributaria()));
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10, descuento: Number(undefined) });
+  d.addImpuesto(2, 4, 15); f.addDetalle(d); f.addPago(new Pago({ formaPago: '01', total: 11.5 }));
+  esperaError(() => f.generateComprobanteXml(), 'descuento no es un número válido');
+});
+
+test('ICE ad valorem: la base del IVA incluye el ICE, en cualquier orden (ejemplo de la ficha)', () => {
+  for (const orden of ['ice-primero', 'iva-primero']) {
+    const d = new DetalleFactura({ codigoPrincipal: 'V1', descripcion: 'Vehículo', cantidad: 1, precioUnitario: 295000 });
+    if (orden === 'ice-primero') { d.addImpuesto(3, 3073, 5); d.addImpuesto(2, 4, 15); }
+    else { d.addImpuesto(2, 4, 15); d.addImpuesto(3, 3073, 5); }
+    const ice = d.impuestos.find(i => i.codigo === '3'), iva = d.impuestos.find(i => i.codigo === '2');
+    if (ice.valor !== '14750.00' || ice.baseImponible !== '295000.00') throw new Error(`${orden} ICE ${ice.baseImponible}/${ice.valor}`);
+    if (iva.baseImponible !== '309750.00' || iva.valor !== '46462.50') throw new Error(`${orden} IVA ${iva.baseImponible}/${iva.valor}`);
+  }
+});
+
+test('ICE específico con valor calculado y factura con ICE + IRBPNR cuadra', () => {
+  const f = new Factura(baseComprobante(nuevaInfoTributaria()));
+  const licor = new DetalleFactura({ codigoPrincipal: 'L1', descripcion: 'Licor 750ml', cantidad: 2, precioUnitario: 20 });
+  licor.addImpuesto(3, 3031, undefined, { valor: 6.4 });
+  licor.addImpuesto(2, 4, 15);
+  const agua = new DetalleFactura({ codigoPrincipal: 'A1', descripcion: 'Agua botella', cantidad: 10, precioUnitario: 0.5 });
+  agua.addImpuesto(2, 4, 15);
+  agua.addImpuesto(5, 5001);
+  f.addDetalle(licor); f.addDetalle(agua);
+  // licor: 40 + ICE 6.40 -> IVA 15% de 46.40 = 6.96 ; agua: 5.00 -> IVA 0.75, IRBPNR 10 x 0.02 = 0.20
+  const total = 40 + 6.4 + 6.96 + 5 + 0.75 + 0.2;
+  f.addPago(new Pago({ formaPago: '01', total }));
+  const xml = f.generateComprobanteXml().invoiceXml;
+  if (!xml.includes(`<importeTotal>${total.toFixed(2)}</importeTotal>`)) throw new Error('importeTotal ' + xml.match(/<importeTotal>[^<]*/)[0]);
+  if (!/<codigo>5<\/codigo>\s*<codigoPorcentaje>5001<\/codigoPorcentaje>\s*<tarifa>0.02<\/tarifa>\s*<baseImponible>10.00<\/baseImponible>\s*<valor>0.20<\/valor>/.test(xml)) throw new Error('IRBPNR mal formado');
+  if (!/<codigo>3<\/codigo>\s*<codigoPorcentaje>3031<\/codigoPorcentaje>\s*<tarifa>16<\/tarifa>/.test(xml)) throw new Error('tarifa efectiva del ICE específico');
+  const tci = xml.match(/<totalConImpuestos>[\s\S]*?<\/totalConImpuestos>/)[0];
+  if ((tci.match(/<totalImpuesto>/g) || []).length !== 3) throw new Error('totalConImpuestos: ' + tci);
+  if (!/<baseImponible>51.40<\/baseImponible>\s*<tarifa>15<\/tarifa>\s*<valor>7.71<\/valor>/.test(tci)) throw new Error('IVA total: ' + tci);
+});
+
+test('ICE sin tarifa ni valor lanza error claro', () => {
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  esperaError(() => d.addImpuesto(3, 3610), 'indique la tarifa ad valorem o el valor');
+});
+
+test('Nota de crédito con ICE: base del IVA incluye ICE', () => {
+  const nc = new NotaCredito({ ...baseComprobante(nuevaInfoTributaria()), fechaEmisionDocSustento: '01/12/2025', motivo: 'dev', numDocModificado: '001-002-000000001' });
+  const d = new DetalleNotaCredito({ codigoInterno: 'P1', descripcion: 'Perfume', cantidad: 1, precioUnitario: 100 });
+  d.addImpuesto(3, 3610, 20); d.addImpuesto(2, 4, 15); nc.addDetalle(d);
+  const xml = nc.generateComprobanteXml().invoiceXml;
+  if (!xml.includes('<valorModificacion>138.00</valorModificacion>')) throw new Error(xml.match(/<valorModificacion>[^<]*/)[0]);
+});
+
+test('RUC Proveedor (Anexo 26), campos adicionales (Anexo 24) y placa (Anexo 25)', () => {
+  const f = facturaSimple({
+    rucProveedor: '1003748488001', placa: 'PCM0123', observaciones: 'obs',
+    camposAdicionales: [{ nombre: 'Gran Contribuyente', valor: 'Resolución NAC-DGERCGC26-00000001' }],
+  });
+  const xml = f.generateComprobanteXml().invoiceXml;
+  if (!xml.includes('<campoAdicional nombre="RUC Proveedor">1003748488001</campoAdicional>')) throw new Error('falta RUC Proveedor');
+  if (!xml.includes('<campoAdicional nombre="Gran Contribuyente">Resolución NAC-DGERCGC26-00000001</campoAdicional>')) throw new Error('falta campo libre');
+  if (!/<moneda>DOLAR<\/moneda>\s*<placa>PCM0123<\/placa>\s*<pagos>/.test(xml)) throw new Error('placa fuera de lugar');
+  const nc = new NotaCredito({ ...baseComprobante(nuevaInfoTributaria(), { rucProveedor: '1003748488001' }), fechaEmisionDocSustento: '01/12/2025', motivo: 'm' });
+  const nd = new DetalleNotaCredito({ codigoInterno: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 }); nd.addImpuesto(2, 4, 15); nc.addDetalle(nd);
+  if (!nc.generateComprobanteXml().invoiceXml.includes('nombre="RUC Proveedor">1003748488001<')) throw new Error('NC sin RUC Proveedor');
+  esperaError(() => facturaSimple({ rucProveedor: '123' }).generateComprobanteXml(), 'rucProveedor debe tener 13');
+  esperaError(() => facturaSimple({ placa: 'ABC 123' }).generateComprobanteXml(), 'placa');
+  esperaError(() => facturaSimple({ camposAdicionales: Array.from({ length: 16 }, (_, i) => ({ nombre: 'c' + i, valor: 'v' })) }).generateComprobanteXml(), 'máximo 15');
+  // sin campos: no se emite infoAdicional
+  const sin = new Factura({ ...baseComprobante(nuevaInfoTributaria()) });
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 }); d.addImpuesto(2, 4, 15); sin.addDetalle(d);
+  sin.addPago(new Pago({ formaPago: '01', total: 11.5 }));
+  if (sin.generateComprobanteXml().invoiceXml.includes('infoAdicional')) throw new Error('infoAdicional vacío emitido');
+});
+
+test('precioUnitario admite hasta 6 decimales y mantiene 2 mínimo', () => {
+  const mk = (p) => new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: p }).precioUnitario;
+  if (mk(0.125) !== '0.125') throw new Error(`0.125 -> ${mk(0.125)}`);
+  if (mk(10) !== '10.00') throw new Error(`10 -> ${mk(10)}`);
+  if (mk(1.5) !== '1.50') throw new Error(`1.5 -> ${mk(1.5)}`);
+  if (mk(0.123456) !== '0.123456') throw new Error(`0.123456 -> ${mk(0.123456)}`);
+});
+
+// ========================================
 // RESUMEN FINAL
 // ========================================
 console.log('📊 === RESUMEN DE TESTS ===');

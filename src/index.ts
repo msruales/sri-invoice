@@ -1,5 +1,6 @@
 import {
     DetalleFactura,
+    DetalleNotaCredito,
     Factura,
     InfoTributaria,
     Pago
@@ -17,6 +18,7 @@ export {
     signLazzate,
     signAnf,
     DetalleFactura,
+    DetalleNotaCredito,
     InfoTributaria,
     Pago,
 }

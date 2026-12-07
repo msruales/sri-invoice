@@ -1,21 +1,26 @@
 import { DetalleFactura, Pago } from '../';
 import { Invoice } from '../types';
-import { formatNumber, preciseCalculation } from '../../utils';
+import { formatCantidad, formatNumber, preciseCalculation } from '../../utils';
+import { ValidadorComprobante } from '../validaciones';
 import {
   ComprobanteElectronico,
   IComprobanteElectronico,
+  withCodDoc,
 } from '../comprobanteElectronico/comprobanteElectronico';
 
 export interface IFactura extends IComprobanteElectronico {
     direccionComprador: string;
     propina?: number;
     observaciones?: string;
+    /** Placa del vehículo, sin espacios (Anexo 25: transporte comercial). */
+    placa?: string;
 }
 
 export class Factura extends ComprobanteElectronico {
   private contribuyenteEspecial?: number | null;
   private direccionComprador: string;
   private observaciones?: string;
+  private placa?: string;
 
   private _propina = 0.0;
   private pagos: Pago[] = [];
@@ -36,6 +41,9 @@ export class Factura extends ComprobanteElectronico {
     propina = 0.0,
     moneda = 'DOLAR',
     dirEstablecimiento,
+    placa,
+    rucProveedor,
+    camposAdicionales,
   }: IFactura) {
     super({
       moneda,
@@ -44,17 +52,21 @@ export class Factura extends ComprobanteElectronico {
       dirEstablecimiento,
       fechaEmision,
       contribuyenteEspecial,
-      infoTributaria,
+      // Copia con codDoc propio: no se muta el InfoTributaria del llamador
+      infoTributaria: withCodDoc(infoTributaria, '01'),
       identificacionComprador,
       tipoIdentificacionComprador,
       razonSocialComprador,
       obligadoContabilidad,
+      rucProveedor,
+      camposAdicionales,
     });
 
+    this.placa = placa;
+    this.contribuyenteEspecial = contribuyenteEspecial;
     this.direccionComprador = direccionComprador;
     this._propina = propina;
     this.observaciones = observaciones;
-    this.infoTributaria.codDoc = '01';
   }
 
   get totalDescuento(): string {
@@ -95,7 +107,10 @@ export class Factura extends ComprobanteElectronico {
       0,
     );
 
-    const total = preciseCalculation(Number(this.totalSinImpuestos) + sumaImpuestos);
+    // Ficha técnica: VALOR TOTAL = Subtotal + ICE + IRBPNR + IVA + Propina
+    const total = preciseCalculation(
+      Number(this.totalSinImpuestos) + sumaImpuestos + Number(this._propina || 0),
+    );
     return formatNumber(total);
   }
 
@@ -117,9 +132,10 @@ export class Factura extends ComprobanteElectronico {
           ptoEmi: this.infoTributaria.codPtoEmision,
           secuencial: this.infoTributaria.secuencial,
           dirMatriz: this.infoTributaria.dirMatriz,
+          // Orden de la ficha: regimenMicroempresas, agenteRetencion, contribuyenteRimpe
+          regimenMicroempresas: this.infoTributaria.regimenMicroempresas,
           agenteRetencion: this.infoTributaria.agenteRetencion,
           contribuyenteRimpe: this.infoTributaria.contribuyenteRimpe,
-          regimenMicroempresas: this.infoTributaria.regimenMicroempresas,
         },
         'infoFactura': {
           fechaEmision: this.fechaEmision,
@@ -138,13 +154,14 @@ export class Factura extends ComprobanteElectronico {
               codigoPorcentaje: data.codigoPorcentaje,
               descuentoAdicional: '0',
               baseImponible: data.baseImponible,
-              tarifa: data.tarifa,
+              tarifa: data.tarifaXml(),
               valor: data.valor,
             })),
           },
           propina: this.propina,
           importeTotal: this.importeTotal,
           moneda: this.moneda,
+          placa: this.placa,
           pagos: {
             pago: this.pagos.map((pago) => ({
               formaPago: pago.formaPago,
@@ -159,7 +176,7 @@ export class Factura extends ComprobanteElectronico {
             codigoPrincipal: detalle.codigoPrincipal,
             codigoAuxiliar: detalle.codigoAuxiliar,
             descripcion: detalle.descripcion,
-            cantidad: detalle.cantidad,
+            cantidad: formatCantidad(detalle.cantidad),
             precioUnitario: detalle.precioUnitario,
             descuento: detalle.descuento,
             precioTotalSinImpuesto: formatNumber(
@@ -169,37 +186,39 @@ export class Factura extends ComprobanteElectronico {
               impuesto: detalle.impuestos.map((impuesto) => ({
                 codigo: impuesto.codigo,
                 codigoPorcentaje: impuesto.codigoPorcentaje,
-                tarifa: String(Number(impuesto.tarifa) * 100),
+                tarifa: impuesto.tarifaXml(),
                 baseImponible: impuesto.baseImponible,
                 valor: impuesto.valor,
               })),
             },
           })),
         },
-        // @ts-ignore
-        'infoAdicional':
-        // eslint-disable-next-line max-len
-                    this.telefonoComprador || this.correoComprador || this.observaciones ?
-                      {
-                        campoAdicional: [
-                          this.telefonoComprador && {
-                            '@nombre': 'Telefono',
-                            '#': this.telefonoComprador,
-                          },
-                          this.correoComprador && {
-                            '@nombre': 'Email',
-                            '#': this.correoComprador,
-                          },
-                          this.observaciones && {
-                            '@nombre': 'Observaciones',
-                            '#': this.observaciones,
-                          },
-                        ],
-                      } :
-                      undefined,
+        'infoAdicional': this.construirInfoAdicional(this.observaciones),
       },
     };
     this.checkPago();
+    this.validarComun(new ValidadorComprobante())
+      .regla(
+        this.pagos.every((pago) => Number.isFinite(Number(pago.total))),
+        'el total de un pago no es un número válido',
+      )
+      .regla(
+        this.placa === undefined || /^[A-Z0-9]{1,20}$/.test(String(this.placa)),
+        'placa: solo letras mayúsculas y números, sin espacios (p. ej. ABC0123)',
+      )
+      .maxLength('direccionComprador', this.direccionComprador, 300)
+      .maxLength('observaciones', this.observaciones, 300)
+      .maxLength('contribuyenteEspecial', this.contribuyenteEspecial, 13)
+      .regla(
+        !Number.isFinite(Number(this.totalSinImpuestos)) ||
+          Number(this._propina || 0) <= preciseCalculation(Number(this.totalSinImpuestos) * 0.1),
+        'la propina no puede superar el 10% del subtotal',
+      )
+      .regla(
+        this.pagos.every((pago) => (pago.unidadTiempo ?? '').length <= 10),
+        'unidadTiempo de pago supera 10 caracteres',
+      )
+      .lanzarSiHayErrores('Factura');
     const invoiceXml = this.generateXml(invoiceObject);
     const accessKey = accessKeyGenerated;
     return { invoiceXml, accessKey };

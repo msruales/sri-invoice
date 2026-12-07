@@ -1,6 +1,6 @@
 import { IDetalleBase, DetalleBase } from './detalleBase';
 
-export interface IDetalleFactura extends IDetalleBase {
+export interface IDetalleNotaCredito extends IDetalleBase {
     codigoInterno: string;
     codigoAdicional?: string;
 }
@@ -16,7 +16,7 @@ export class DetalleNotaCredito extends DetalleBase {
     cantidad,
     descuento = 0,
     precioUnitario,
-  }: IDetalleFactura) {
+  }: IDetalleNotaCredito) {
     super({ descripcion, cantidad, descuento, precioUnitario });
     this._codigoInterno = codigoInterno;
     this._codigoAdicional = codigoAdicional;
