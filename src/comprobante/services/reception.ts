@@ -1,30 +1,17 @@
-import { createClient, Client } from 'soap';
+import { callSoapOperation, getSoapClient, SoapOptions } from './soapClient';
 
+/**
+ * Envía el comprobante firmado al servicio de recepción del SRI.
+ * Solo se reintenta la descarga del WSDL; el envío se hace una única vez y,
+ * por defecto, sin timeout propio, para no duplicar ni cortar un comprobante
+ * que el SRI sí recibió.
+ */
 export async function documentReception(
   stringXML: string,
   receptionUrl: string,
+  options: SoapOptions = {},
 ): Promise<any> {
   const base64XML = Buffer.from(stringXML).toString('base64');
-  const params = { xml: base64XML };
-
-  let receptionResult: any;
-
-  const receptionRequest = new Promise((resolve, reject) => {
-    createClient(receptionUrl, (err, client: Client) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-      client.validarComprobante(params, (err: any, result: unknown) => {
-        if (err) {
-          reject(err);
-          return;
-        }
-        resolve(result);
-      });
-    });
-  });
-
-  receptionResult = await receptionRequest;
-  return receptionResult;
+  const client = await getSoapClient(receptionUrl, options);
+  return callSoapOperation(client, 'validarComprobante', { xml: base64XML }, options.operationTimeoutMs);
 }
