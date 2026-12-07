@@ -1,11 +1,7 @@
 /**
- * Lectura del certificado .p12: origen (URL o contenido), datos y proveedor.
+ * Datos del certificado .p12 (clave, certificado, emisor) y detección del proveedor.
  */
 import * as forge from 'node-forge';
-import { readFileSync } from 'fs';
-
-/** URL del .p12 (http, https o data:) o su contenido. */
-export type OrigenP12 = string | ArrayBuffer | ArrayBufferView;
 
 export type Proveedor = 'BANCO_CENTRAL' | 'SECURITY_DATA' | 'UANATACA' | 'LAZZATE' | 'ANF';
 
@@ -21,50 +17,6 @@ export interface DatosP12 {
   friendlyName: string;
   issuerAttrs: forge.pki.CertificateField[];
   certificate: forge.pki.Certificate;
-}
-
-export async function getP12FromUrl(url: string, httpsAgent?: unknown): Promise<ArrayBuffer> {
-  try {
-    const response = await fetch(url, { agent: httpsAgent } as RequestInit);
-
-    if (!response.ok) {
-      throw new Error(`HTTP Error ${response.status}: ${response.statusText}`);
-    }
-
-    return await response.arrayBuffer();
-  } catch (error) {
-    console.error('Fetch failed:', error);
-    throw error;
-  }
-}
-
-export function getP12FromLocalFile(path: string): ArrayBuffer {
-  const file = readFileSync(path);
-  const buffer = file.buffer.slice(
-    file.byteOffset,
-    file.byteOffset + file.byteLength,
-  );
-  return buffer;
-}
-
-/**
- * Certificado .p12 a partir de cualquiera de las formas admitidas:
- * - URL (http, https o data:) desde la que se descarga, como hasta ahora;
- * - contenido del archivo: Buffer, Uint8Array o ArrayBuffer (p. ej. Buffer.from(base64, 'base64')).
- */
-export async function obtenerP12(origen: OrigenP12): Promise<ArrayBuffer> {
-  if (typeof origen === 'string') {
-    return getP12FromUrl(origen);
-  }
-  if (origen instanceof ArrayBuffer) {
-    if (origen.byteLength === 0) throw new Error('El certificado .p12 está vacío');
-    return origen;
-  }
-  if (ArrayBuffer.isView(origen)) {
-    if (origen.byteLength === 0) throw new Error('El certificado .p12 está vacío');
-    return origen.buffer.slice(origen.byteOffset, origen.byteOffset + origen.byteLength);
-  }
-  throw new Error('Certificado inválido: indique una URL o el contenido del .p12 (Buffer)');
 }
 
 export function extractP12Data(arrayBuffer: ArrayBuffer, password: string): DatosP12 {

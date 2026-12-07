@@ -2,12 +2,13 @@
  * Firma electrónica de comprobantes (XAdES-BES) con detección del proveedor
  * del certificado.
  */
-import { detectProvider, extractP12Data, obtenerP12, OrigenP12 } from './certificado';
+import { detectProvider, extractP12Data } from './certificado';
+import { obtenerP12, OrigenP12 } from './origenP12';
 import { _signStandard } from './firmaClasica';
 import { _signModern } from './firmaModerna';
 import { normalizeXml } from './utilidades';
 
-export { getP12FromLocalFile, getP12FromUrl, OrigenP12 } from './certificado';
+export { getP12FromLocalFile, getP12FromUrl, OrigenP12 } from './origenP12';
 
 /**
  * Firma el comprobante. p12Path puede ser la URL del .p12 o su contenido
