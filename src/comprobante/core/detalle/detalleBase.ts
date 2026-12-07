@@ -1,6 +1,6 @@
 import { Impuesto } from '../impuesto/impuesto';
 import { arrayImpuestos } from '../data-impuestos';
-import { formatNumber, preciseCalculation } from '../../utils';
+import { formatDecimals, formatNumber, preciseCalculation } from '../../utils';
 
 export interface IDetalleBase {
     descripcion: string;
@@ -39,7 +39,8 @@ export class DetalleBase {
   }
 
   get precioUnitario(): string {
-    return formatNumber(this._precioUnitario);
+    // El SRI admite hasta 6 decimales en el precio unitario
+    return formatDecimals(this._precioUnitario);
   }
 
   get descuento(): string {
@@ -69,7 +70,7 @@ export class DetalleBase {
                     Number(impuesto.codigoPorcentaje) == codigoPorcentaje,
       )
     ) {
-      throw new Error('El descuento ya está aplicado');
+      throw new Error('El impuesto ya está aplicado');
     }
 
     const impuesto = arrayImpuestos.find(
@@ -82,13 +83,13 @@ export class DetalleBase {
       const newImpuesto = new Impuesto();
       newImpuesto.codigo = impuesto.codigo;
       newImpuesto.codigoPorcentaje = impuesto.codigoPorcentaje;
-      newImpuesto.tarifa = (tarifa ? tarifa : impuesto.tarifa) / 100;
+      newImpuesto.tarifa = (tarifa !== undefined ? tarifa : impuesto.tarifa) / 100;
       const valorImpuesto = preciseCalculation(this.precioTotalSinImpuesto * Number(newImpuesto.tarifa));
       newImpuesto.valor = valorImpuesto;
       newImpuesto.baseImponible = this.precioTotalSinImpuesto;
       this._impuestos = [...this.impuestos, newImpuesto];
     }
-    if (!impuesto && tarifa) {
+    if (!impuesto && tarifa !== undefined) {
       const newImpuesto = new Impuesto();
       newImpuesto.codigo = codigo;
       newImpuesto.codigoPorcentaje = codigoPorcentaje;
@@ -97,6 +98,11 @@ export class DetalleBase {
       newImpuesto.valor = valorImpuestoCustom;
       newImpuesto.baseImponible = this.precioTotalSinImpuesto;
       this._impuestos = [...this.impuestos, newImpuesto];
+    }
+    if (!impuesto && tarifa === undefined) {
+      throw new Error(
+        `Impuesto desconocido (codigo ${codigo}, codigoPorcentaje ${codigoPorcentaje}): indique la tarifa`,
+      );
     }
   }
 

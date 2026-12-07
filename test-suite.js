@@ -427,6 +427,113 @@ test('NotaCredito calcula valorModificacion igual que factura con descuentos e I
 });
 
 // ========================================
+// TESTS 11-17: regresiones de XML
+// ========================================
+const { InfoTributaria } = require('./dist/comprobante/core/info-tributaria/infoTributaria');
+
+function nuevaInfoTributaria(extra = {}) {
+  return new InfoTributaria({
+    ambiente: '1', razonSocial: 'EMISOR', ruc: '1790012345001',
+    nombreComercial: 'EMISOR', secuencial: 1, dirMatriz: 'Quito', ...extra,
+  });
+}
+
+function baseComprobante(infoTributaria, extra = {}) {
+  return {
+    infoTributaria, fechaEmision: '01/12/2025', dirEstablecimiento: 'Quito',
+    tipoIdentificacionComprador: '05', razonSocialComprador: 'Juan',
+    identificacionComprador: '1712345678', direccionComprador: 'Quito', ...extra,
+  };
+}
+
+function facturaSimple(extra = {}, infoExtra = {}, tarifa = 15, totalPago = 11.5) {
+  const f = new Factura(baseComprobante(nuevaInfoTributaria(infoExtra), extra));
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  d.addImpuesto(2, 4, tarifa);
+  f.addDetalle(d);
+  f.addPago(new Pago({ formaPago: '01', total: totalPago }));
+  return f;
+}
+
+test('contribuyenteEspecial llega al XML de factura y nota de crédito', () => {
+  const xml = facturaSimple({ contribuyenteEspecial: 5368 }).generateComprobanteXml().invoiceXml;
+  if (!xml.includes('<contribuyenteEspecial>5368</contribuyenteEspecial>')) {
+    throw new Error('Falta contribuyenteEspecial en factura');
+  }
+  const nc = new NotaCredito({
+    ...baseComprobante(nuevaInfoTributaria(), { contribuyenteEspecial: 5368 }),
+    fechaEmisionDocSustento: '01/12/2025', motivo: 'm', numDocModificado: '001-002-000000001',
+  });
+  const nd = new DetalleNotaCredito({ codigoInterno: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  nd.addImpuesto(2, 4, 15);
+  nc.addDetalle(nd);
+  if (!nc.generateComprobanteXml().invoiceXml.includes('<contribuyenteEspecial>5368</contribuyenteEspecial>')) {
+    throw new Error('Falta contribuyenteEspecial en nota de crédito');
+  }
+});
+
+test('addImpuesto sin tarifa usa la tarifa de la tabla (IVA 15% sobre 100 = 15.00)', () => {
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 100 });
+  d.addImpuesto(2, 4);
+  if (d.impuestos[0].valor !== '15.00') throw new Error(`IVA esperado 15.00, obtenido ${d.impuestos[0].valor}`);
+  const d2 = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 100 });
+  d2.addImpuesto(2, 8);
+  if (d2.impuestos[0].valor !== '8.00') throw new Error(`IVA 8% esperado 8.00, obtenido ${d2.impuestos[0].valor}`);
+});
+
+test('addImpuesto con impuesto desconocido y sin tarifa lanza error', () => {
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  let lanzo = false;
+  try { d.addImpuesto(3, 9999); } catch (e) { lanzo = true; }
+  if (!lanzo) throw new Error('Debió lanzar error');
+  d.addImpuesto(3, 9999, 10); // con tarifa explícita sí se acepta
+  if (d.impuestos.length !== 1) throw new Error('Debió agregar el impuesto personalizado');
+});
+
+test('tarifa en XML sin ruido de coma flotante', () => {
+  const xml = facturaSimple({}, {}, 14, 11.4).generateComprobanteXml().invoiceXml;
+  if (!/<tarifa>14<\/tarifa>/.test(xml)) throw new Error('Se esperaba <tarifa>14</tarifa>');
+  if (/14\.0000/.test(xml)) throw new Error('Tarifa con ruido de coma flotante');
+});
+
+test('NotaCredito emite RIMPE y agenteRetencion como la factura', () => {
+  const info = nuevaInfoTributaria({ contribuyenteRIMPE: 'CONTRIBUYENTE RÉGIMEN RIMPE', agenteRetencion: 1 });
+  const nc = new NotaCredito({
+    ...baseComprobante(info), fechaEmisionDocSustento: '01/12/2025', motivo: 'm',
+    numDocModificado: '001-002-000000001',
+  });
+  const nd = new DetalleNotaCredito({ codigoInterno: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  nd.addImpuesto(2, 4, 15);
+  nc.addDetalle(nd);
+  const xml = nc.generateComprobanteXml().invoiceXml;
+  if (!xml.includes('<contribuyenteRimpe>CONTRIBUYENTE RÉGIMEN RIMPE</contribuyenteRimpe>')) throw new Error('Falta contribuyenteRimpe');
+  if (!xml.includes('<agenteRetencion>1</agenteRetencion>')) throw new Error('Falta agenteRetencion');
+});
+
+test('Reutilizar un InfoTributaria no cambia el codDoc de otros comprobantes', () => {
+  const info = nuevaInfoTributaria();
+  const f = new Factura(baseComprobante(info));
+  new NotaCredito({ ...baseComprobante(info), fechaEmisionDocSustento: '01/12/2025', motivo: 'm' });
+  if (info.codDoc !== '01') throw new Error(`El InfoTributaria original fue mutado: ${info.codDoc}`);
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  d.addImpuesto(2, 4, 15);
+  f.addDetalle(d);
+  f.addPago(new Pago({ formaPago: '01', total: 11.5 }));
+  const { invoiceXml, accessKey } = f.generateComprobanteXml();
+  if (!invoiceXml.includes('<codDoc>01</codDoc>') || accessKey.slice(8, 10) !== '01') {
+    throw new Error('La factura salió con codDoc distinto de 01');
+  }
+});
+
+test('precioUnitario admite hasta 6 decimales y mantiene 2 mínimo', () => {
+  const mk = (p) => new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: p }).precioUnitario;
+  if (mk(0.125) !== '0.125') throw new Error(`0.125 -> ${mk(0.125)}`);
+  if (mk(10) !== '10.00') throw new Error(`10 -> ${mk(10)}`);
+  if (mk(1.5) !== '1.50') throw new Error(`1.5 -> ${mk(1.5)}`);
+  if (mk(0.123456) !== '0.123456') throw new Error(`0.123456 -> ${mk(0.123456)}`);
+});
+
+// ========================================
 // RESUMEN FINAL
 // ========================================
 console.log('📊 === RESUMEN DE TESTS ===');

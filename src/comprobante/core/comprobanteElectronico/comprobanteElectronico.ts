@@ -26,6 +26,22 @@ export interface IComprobanteElectronico {
     telefonoComprador?: string;
 }
 
+/**
+ * Copia superficial del InfoTributaria con otro codDoc, sin mutar el original.
+ * Funciona con instancias de la clase y con objetos planos.
+ */
+export function withCodDoc(
+  infoTributaria: InfoTributaria,
+  codDoc: InfoTributaria['codDoc'],
+): InfoTributaria {
+  const copy: InfoTributaria = Object.assign(
+    Object.create(Object.getPrototypeOf(infoTributaria)),
+    infoTributaria,
+  );
+  copy.codDoc = codDoc;
+  return copy;
+}
+
 export class ComprobanteElectronico {
   protected infoTributaria: InfoTributaria;
   protected fechaEmision: string;

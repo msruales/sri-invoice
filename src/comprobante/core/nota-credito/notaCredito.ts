@@ -2,9 +2,10 @@ import { NoteCredit } from '../types';
 import {
   ComprobanteElectronico,
   IComprobanteElectronico,
+  withCodDoc,
 } from '../comprobanteElectronico/comprobanteElectronico';
 import { DetalleNotaCredito } from '../detalle/detalleNotaCredito';
-import { formatNumber, preciseCalculation } from '../../utils';
+import { formatNumber, formatTarifa, preciseCalculation } from '../../utils';
 
 export interface INotaCredito extends IComprobanteElectronico {
     rise?: string;
@@ -52,12 +53,14 @@ export class NotaCredito extends ComprobanteElectronico {
       dirEstablecimiento,
       fechaEmision,
       contribuyenteEspecial,
-      infoTributaria,
+      // Copia con codDoc propio: no se muta el InfoTributaria del llamador
+      infoTributaria: withCodDoc(infoTributaria, '04'),
       identificacionComprador,
       tipoIdentificacionComprador,
       razonSocialComprador,
       obligadoContabilidad,
     });
+    this.contribuyenteEspecial = contribuyenteEspecial;
     this.correoComprador = correoComprador;
     this.telefonoComprador = telefonoComprador;
     this.codDocModificado = codDocModificado;
@@ -65,7 +68,6 @@ export class NotaCredito extends ComprobanteElectronico {
     this.numDocModificado = numDocModificado;
     this.fechaEmisionDocSustento = fechaEmisionDocSustento;
     this.motivo = motivo;
-    this.infoTributaria.codDoc = '04';
   }
 
   get totalDescuento(): string {
@@ -105,6 +107,9 @@ export class NotaCredito extends ComprobanteElectronico {
           ptoEmi: this.infoTributaria.codPtoEmision,
           secuencial: this.infoTributaria.secuencial,
           dirMatriz: this.infoTributaria.dirMatriz,
+          agenteRetencion: this.infoTributaria.agenteRetencion,
+          contribuyenteRimpe: this.infoTributaria.contribuyenteRimpe,
+          regimenMicroempresas: this.infoTributaria.regimenMicroempresas,
         },
         'infoNotaCredito': {
           fechaEmision: this.fechaEmision,
@@ -146,7 +151,7 @@ export class NotaCredito extends ComprobanteElectronico {
               impuesto: detalle.impuestos.map((impuesto) => ({
                 codigo: impuesto.codigo,
                 codigoPorcentaje: impuesto.codigoPorcentaje,
-                tarifa: String(Number(impuesto.tarifa) * 100),
+                tarifa: formatTarifa(impuesto.tarifa),
                 baseImponible: impuesto.baseImponible,
                 valor: impuesto.valor,
               })),

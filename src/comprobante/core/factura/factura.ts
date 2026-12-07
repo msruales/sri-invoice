@@ -1,9 +1,10 @@
 import { DetalleFactura, Pago } from '../';
 import { Invoice } from '../types';
-import { formatNumber, preciseCalculation } from '../../utils';
+import { formatNumber, formatTarifa, preciseCalculation } from '../../utils';
 import {
   ComprobanteElectronico,
   IComprobanteElectronico,
+  withCodDoc,
 } from '../comprobanteElectronico/comprobanteElectronico';
 
 export interface IFactura extends IComprobanteElectronico {
@@ -44,17 +45,18 @@ export class Factura extends ComprobanteElectronico {
       dirEstablecimiento,
       fechaEmision,
       contribuyenteEspecial,
-      infoTributaria,
+      // Copia con codDoc propio: no se muta el InfoTributaria del llamador
+      infoTributaria: withCodDoc(infoTributaria, '01'),
       identificacionComprador,
       tipoIdentificacionComprador,
       razonSocialComprador,
       obligadoContabilidad,
     });
 
+    this.contribuyenteEspecial = contribuyenteEspecial;
     this.direccionComprador = direccionComprador;
     this._propina = propina;
     this.observaciones = observaciones;
-    this.infoTributaria.codDoc = '01';
   }
 
   get totalDescuento(): string {
@@ -169,7 +171,7 @@ export class Factura extends ComprobanteElectronico {
               impuesto: detalle.impuestos.map((impuesto) => ({
                 codigo: impuesto.codigo,
                 codigoPorcentaje: impuesto.codigoPorcentaje,
-                tarifa: String(Number(impuesto.tarifa) * 100),
+                tarifa: formatTarifa(impuesto.tarifa),
                 baseImponible: impuesto.baseImponible,
                 valor: impuesto.valor,
               })),
