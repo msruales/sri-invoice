@@ -59,6 +59,19 @@ function canonicalizarTexto(xml) {
   if (!ok) { fallos++; console.log('❌ La firma RSA del SignedInfo no verifica'); }
   else console.log('✅ Firma RSA del SignedInfo verificada con la clave pública');
 
+  // 3. El .p12 también puede pasarse como contenido (Buffer, Uint8Array o ArrayBuffer)
+  const p12Buffer = Buffer.from(url.split(',')[1], 'base64');
+  for (const [nombre, origen] of [['Buffer', p12Buffer], ['Uint8Array', new Uint8Array(p12Buffer)], ['ArrayBuffer', p12Buffer.buffer.slice(p12Buffer.byteOffset, p12Buffer.byteOffset + p12Buffer.byteLength)]]) {
+    const firmadoContenido = await sign(origen, 'clave', invoiceXml);
+    const digest = firmadoContenido.match(/URI="#comprobante">[\s\S]*?<ds:DigestValue>([^<]+)<\/ds:DigestValue>/)[1];
+    if (digest !== digestEsperado) { fallos++; console.log(`❌ Firma con el .p12 como ${nombre}: digest distinto`); }
+    else console.log(`✅ Firma con el .p12 como ${nombre}`);
+  }
+  for (const [nombre, origen] of [['Buffer vacío', Buffer.alloc(0)], ['número', 123]]) {
+    try { await sign(origen, 'clave', invoiceXml); fallos++; console.log(`❌ ${nombre}: debió fallar`); }
+    catch (e) { console.log(`✅ ${nombre} rechazado: ${e.message}`); }
+  }
+
   if (fallos) { console.log(`\n⚠️  ${fallos} verificación(es) de firma fallaron`); process.exit(1); }
   console.log('\n🎉 Firma verificada');
 })().catch((e) => { console.error('❌', e); process.exit(1); });
