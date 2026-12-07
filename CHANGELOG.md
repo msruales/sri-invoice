@@ -32,6 +32,15 @@ Alineación con la ficha técnica offline del SRI (v2.34), correcciones de cálc
 - Cliente SOAP reutilizado, con reintentos de la descarga del WSDL y timeouts.
 - `DetalleNotaCredito` y los catálogos (`Ambiente`, `CodigoDocumento`, `TipoIdentificacion`, `FormaPago`) se exportan.
 
+### Robustez (revisión independiente)
+- Validaciones que protegen la clave de acceso: serie de 3 dígitos, secuencial entero de 1 a 9 dígitos, fechas reales, clave de 49 dígitos, campos obligatorios no vacíos y al menos una forma de pago.
+- La nota de crédito exige `numDocModificado` (001-001-000000001) y una `fechaEmisionDocSustento` válida.
+- La firma clásica (Security Data / BCE) calcula el digest sobre C14N: un campo vacío ya no deja la firma inválida. Los textos vacíos se omiten del XML.
+- `X509IssuerName` se escapa y ya no se modifica el certificado.
+- Errores tipados: `ValidacionSriError` (con `errores[]`), `CertificadoError` y `ErrorSriInvoice`.
+- Tipos de las respuestas del SRI y API pública completa, sin exigir tipos de `node-forge` ni de `soap`.
+- `package.json`: `files`, `engines` y `exports`. Se quitan dependencias sin uso.
+
 ### Interno
 - La firma pasa a TypeScript en `services/firma/`, con módulos separados para la firma clásica y la moderna.
 - `ComprobanteElectronico<TDetalle>` es genérica y abstracta. Las secciones del XML (`core/xml/`) quedan separadas del modelo.

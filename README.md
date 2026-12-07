@@ -14,60 +14,62 @@ Este proyecto implementa un sistema de facturación electrónica utilizando Type
 
 ## Instalación
 
-Para instalar las dependencias del proyecto, ejecuta:
-
 ```bash
-npm install
+npm install github:msruales/sri-invoice#v1.1.0
 ```
+
+Requiere Node.js 18 o superior.
 
 ## Ejemplo
 
-```
+```ts
+import {
+  DetalleFactura, Factura, InfoTributaria, Pago,
+  sign, documentReception, documentAuthorization, generarCodigoNumerico,
+  ValidacionSriError, CertificadoError,
+} from 'sri-invoice';
 
-
-import { Factura } from './src/comprobante/core/factura/factura';
-import { Pago, DetalleFactura } from './src/comprobante/core';
-
-// Crear una nueva factura
-const nuevaFactura = new Factura({
-infoTributaria: { /* datos tributarios */ },
-fechaEmision: '2023-10-01',
-direccionComprador: '123 Calle Principal',
-razonSocialComprador: 'Empresa XYZ',
-identificacionComprador: '1234567890',
-correoComprador: 'cliente@empresa.com',
-telefonoComprador: '123456789',
-observaciones: 'Ninguna',
-propina: 0.0,
-moneda: 'DOLAR',
-dirEstablecimiento: 'Sucursal 1',
-tipoIdentificacionComprador: '05',
-obligadoContabilidad: false,
+const infoTributaria = new InfoTributaria({
+  ambiente: '1',                    // 1 pruebas, 2 producción
+  razonSocial: 'MI EMPRESA S.A.',
+  nombreComercial: 'MI EMPRESA',
+  ruc: '1790012345001',
+  codEstablecimiento: '001',
+  codPtoEmision: '001',
+  secuencial: 125,
+  dirMatriz: 'Av. Amazonas N1-23, Quito',
 });
 
-// Agregar detalles a la factura
-nuevaFactura.detalles.push(new DetalleFactura({
-codigoPrincipal: '001',
-descripcion: 'Producto A',
-cantidad: 2,
-precioUnitario: 10.0,
-descuento: 0.0,
-impuestos: [/* datos de impuestos */],
-}));
+const factura = new Factura({
+  infoTributaria,
+  fechaEmision: '07/12/2026',       // dd/mm/aaaa
+  dirEstablecimiento: 'Av. Amazonas N1-23, Quito',
+  tipoIdentificacionComprador: '05',
+  razonSocialComprador: 'JUAN PÉREZ',
+  identificacionComprador: '1710034065',
+  direccionComprador: 'Quito',
+  correoComprador: 'juan@correo.com',
+  // Opcional: clave de acceso estable para reintentos seguros
+  codigoNumerico: generarCodigoNumerico(process.env.CLAVE_ACCESO_SECRETO!, ['1790012345001', '01', '001', '001', 125, '07/12/2026', '1']),
+});
 
-// Agregar un pago
-nuevaFactura.addPago(new Pago({
-formaPago: '01',
-total: 20.0,
-plazo: '30',
-unidadTiempo: 'dias',
-}));
+const detalle = new DetalleFactura({ codigoPrincipal: 'P001', descripcion: 'Producto', cantidad: 2, precioUnitario: 10.5 });
+detalle.addImpuesto(2, 4, 15);      // IVA 15 %
+factura.addDetalle(detalle);
+factura.addPago(new Pago({ formaPago: '01', total: Number(factura.importeTotal) }));
 
-// Generar el XML de la factura
-const { invoiceXml, accessKey } = nuevaFactura.generateComprobanteXml();
-console.log(invoiceXml);
-console.log(accessKey);
+try {
+  const { invoiceXml, accessKey } = factura.generateComprobanteXml();
+  const firmado = await sign(certificadoP12, 'clave-del-p12', invoiceXml);   // Buffer, Uint8Array, ArrayBuffer o URL
+  const recepcion = await documentReception(firmado, 'https://celcer.sri.gob.ec/comprobantes-electronicos-ws/RecepcionComprobantesOffline?wsdl');
+  const autorizacion = await documentAuthorization(accessKey, 'https://celcer.sri.gob.ec/comprobantes-electronicos-ws/AutorizacionComprobantesOffline?wsdl');
+} catch (error) {
+  if (error instanceof ValidacionSriError) console.log(error.errores);   // datos que no cumplen la ficha técnica
+  if (error instanceof CertificadoError) console.log(error.message);    // contraseña, vigencia o contenido del .p12
+}
 ```
+
+Impuestos: `addImpuesto(codigo, codigoPorcentaje, tarifa?, { valor?, baseImponible? })`. Usa `2` para IVA (tabla 17), `3` para ICE (ad valorem con tarifa, o específico con `valor`) y `5` para IRBPNR (0.02 por botella). La base del IVA incluye el ICE.
 
 ## Desarrollo y Testing
 
