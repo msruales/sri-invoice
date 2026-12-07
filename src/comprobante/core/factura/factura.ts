@@ -71,6 +71,10 @@ export class Factura extends ComprobanteElectronico {
     this.observaciones = observaciones;
   }
 
+  protected observacionesInfoAdicional(): string | undefined {
+    return this.observaciones;
+  }
+
   get totalDescuento(): string {
     const totalDescuento = this.detalles.reduce((acc, detalle) => {
       return preciseCalculation(acc + Number(detalle.descuento));

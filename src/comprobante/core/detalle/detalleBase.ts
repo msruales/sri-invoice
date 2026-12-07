@@ -26,7 +26,7 @@ export class DetalleBase {
   private _descuento = 0;
   private _precioTotalSinImpuesto: number | undefined;
 
-  public _impuestos: Impuesto[] = [];
+  private _impuestos: Impuesto[] = [];
 
   constructor({
     descripcion,
@@ -57,8 +57,14 @@ export class DetalleBase {
     return formatNumber(this._descuento);
   }
 
-  get impuestos(): Impuesto[] {
+  /** Impuestos de la línea (solo lectura; se agregan con addImpuesto). */
+  get impuestos(): readonly Impuesto[] {
     return this._impuestos;
+  }
+
+  /** Códigos del producto con su nombre de campo, para validar su longitud. */
+  codigosProducto(): Array<[string, string | undefined]> {
+    return [];
   }
 
   get precioTotalSinImpuesto(): number {

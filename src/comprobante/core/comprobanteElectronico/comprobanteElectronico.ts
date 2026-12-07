@@ -63,7 +63,7 @@ export function withCodDoc(
   return copy;
 }
 
-export class ComprobanteElectronico {
+export abstract class ComprobanteElectronico {
   protected infoTributaria: InfoTributaria;
   protected fechaEmision: string;
   protected dirEstablecimiento?: string;
@@ -238,7 +238,7 @@ export class ComprobanteElectronico {
         'rucProveedor debe tener 13 dígitos',
       );
 
-    const infoAdicional = this.construirInfoAdicional((this as any).observaciones);
+    const infoAdicional = this.construirInfoAdicional(this.observacionesInfoAdicional());
     const campos = infoAdicional?.campoAdicional ?? [];
     v.regla(
       campos.length <= MAX_CAMPOS_ADICIONALES,
@@ -259,17 +259,13 @@ export class ComprobanteElectronico {
     }
 
     this.detalles.forEach((detalle, i) => {
-      const d = detalle as any;
       const n = `detalle ${i + 1}`;
       const numeroValido = (valor: unknown) => Number.isFinite(Number(valor)) && Number(valor) >= 0;
-      v.regla(numeroValido(d.cantidad), `${n}: cantidad no es un número válido`)
-        .regla(numeroValido(d.precioUnitario), `${n}: precioUnitario no es un número válido`)
-        .regla(numeroValido(d.descuento), `${n}: descuento no es un número válido`);
-      v.maxLength(`${n}: descripcion`, d.descripcion, 300)
-        .maxLength(`${n}: codigoPrincipal`, d.codigoPrincipal, 25)
-        .maxLength(`${n}: codigoAuxiliar`, d.codigoAuxiliar, 25)
-        .maxLength(`${n}: codigoInterno`, d.codigoInterno, 25)
-        .maxLength(`${n}: codigoAdicional`, d.codigoAdicional, 25);
+      v.regla(numeroValido(detalle.cantidad), `${n}: cantidad no es un número válido`)
+        .regla(numeroValido(detalle.precioUnitario), `${n}: precioUnitario no es un número válido`)
+        .regla(numeroValido(detalle.descuento), `${n}: descuento no es un número válido`)
+        .maxLength(`${n}: descripcion`, detalle.descripcion, 300);
+      detalle.codigosProducto().forEach(([campo, valor]) => v.maxLength(`${n}: ${campo}`, valor, 25));
     });
     return v;
   }
@@ -283,8 +279,11 @@ export class ComprobanteElectronico {
     return `<?xml version="1.0" encoding="UTF-8"?>\n${xml}`;
   }
 
-  // Método abstracto para que las subclases lo implementen
-  generateComprobanteXml(): { invoiceXml: string; accessKey: string } {
-    throw new Error('Método no implementado.');
+  /** XML del comprobante (sin firmar) y su clave de acceso. */
+  abstract generateComprobanteXml(): { invoiceXml: string; accessKey: string };
+
+  /** Observaciones para infoAdicional; las subclases que las admiten la sobrescriben. */
+  protected observacionesInfoAdicional(): string | undefined {
+    return undefined;
   }
 }

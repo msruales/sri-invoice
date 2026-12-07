@@ -29,4 +29,8 @@ export class DetalleNotaCredito extends DetalleBase {
   get codigoAdicional() {
     return this._codigoAdicional;
   }
+
+  codigosProducto(): Array<[string, string | undefined]> {
+    return [['codigoInterno', this._codigoInterno], ['codigoAdicional', this._codigoAdicional]];
+  }
 }
