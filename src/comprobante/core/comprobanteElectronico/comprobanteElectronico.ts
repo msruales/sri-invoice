@@ -1,3 +1,4 @@
+import { TipoIdentificacion } from '../catalogos';
 import { InfoTributaria } from '../info-tributaria/infoTributaria';
 import { Impuesto } from '../impuesto/impuesto';
 import { DetalleBase } from '../detalle/detalleBase';
@@ -17,7 +18,7 @@ export interface IComprobanteElectronico {
   VENTA A CONSUMIDOR FINAL* 07
   IDENTIFICACIÓN DELEXTERIOR* 08
   */
-    tipoIdentificacionComprador: '04' | '05' | '06' | '07' | '08';
+    tipoIdentificacionComprador: TipoIdentificacion;
     razonSocialComprador: string;
     identificacionComprador: string;
     contribuyenteEspecial?: number | null;
@@ -69,7 +70,7 @@ export abstract class ComprobanteElectronico {
   protected dirEstablecimiento?: string;
   protected razonSocialComprador: string;
   protected identificacionComprador: string;
-  protected tipoIdentificacionComprador: '04' | '05' | '06' | '07' | '08';
+  protected tipoIdentificacionComprador: TipoIdentificacion;
   protected moneda = 'DOLAR';
   protected _obligadoContabilidad = false;
 

@@ -1,3 +1,4 @@
+import { CodigoDocumento, TipoIdentificacion } from '../catalogos';
 import { Compensations, TotalWithTaxes } from './invoiceInfo';
 
 export type NoteCreditInfo = {
@@ -10,7 +11,7 @@ export type NoteCreditInfo = {
    VENTA A CONSUMIDOR FINAL* 07
    IDENTIFICACIÓN DELEXTERIOR* 08
    */
-    tipoIdentificacionComprador: '04' | '05' | '06' | '07' | '08';
+    tipoIdentificacionComprador: TipoIdentificacion;
     razonSocialComprador: string;
     identificacionComprador: string;
     contribuyenteEspecial?: number | null;
@@ -24,7 +25,7 @@ export type NoteCreditInfo = {
   GUÍA DE REMISIÓN 06
   COMPROBANTE DE RETENCIÓN 07
   */
-    codDocModificado: '01' | '03' | '04' | '05' | '06' | '07';
+    codDocModificado: CodigoDocumento;
     numDocModificado?: string;
     fechaEmisionDocSustento: string;
 

@@ -1,3 +1,4 @@
+import { CodigoDocumento } from '../catalogos';
 import { NoteCredit } from '../types';
 import {
   ComprobanteElectronico,
@@ -13,7 +14,7 @@ export interface INotaCredito extends IComprobanteElectronico {
     /*
     FACTURA 01 LIQUIDACIÓN DE COMPRA DEBIENES Y PRESTACIÓN DE SERVICIOS 03 NOTA DE CRÉDITO 04 NOTA DE DÉBITO 05 GUÍA DE REMISIÓN 06 COMPROBANTE DE RETENCIÓN 07
     */
-    codDocModificado?: '04' | '05' | '06' | '07' | '01' | '03';
+    codDocModificado?: CodigoDocumento;
     numDocModificado?: string;
     fechaEmisionDocSustento: string;
     motivo: string;
@@ -24,7 +25,7 @@ export class NotaCredito extends ComprobanteElectronico {
   detalles: DetalleNotaCredito[] = [];
 
   protected rise?: string;
-  protected codDocModificado: '04' | '05' | '06' | '07' | '01' | '03';
+  protected codDocModificado: CodigoDocumento;
   protected numDocModificado?: string;
   protected fechaEmisionDocSustento: string;
   protected motivo: string;
