@@ -34,3 +34,7 @@ logs/
 *.log
 
 *.p12
+
+# Solo se versiona el código fuente TypeScript; sign.js es el único fuente en JS
+src/**/*.js
+!src/comprobante/services/sign.js
