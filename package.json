@@ -5,7 +5,7 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc --skipLibCheck",
-    "test": "npm run build && node test-suite.js && node test-firma.js",
+    "test": "npm run build && node test-suite.js && node test-firma.js && TZ=America/Guayaquil node test-firma.js && TZ=Asia/Kolkata node test-firma.js",
     "prepare": "npm run build",
     "prepublishOnly": "npm run test",
     "publish:patch": "npm version patch && npm publish",

@@ -673,14 +673,20 @@ function extractPrivateKeyData(privateKey) {
   return { modulus, exponent };
 }
 
+/**
+ * Fecha y hora de firma en hora local con su desfase (p. ej. 2026-12-07T15:20:00-05:00).
+ * Antes se usaba la hora UTC con el desfase local, lo que fuera de UTC dejaba la firma
+ * en el futuro (en Ecuador, 5 horas) y el SRI respondía 39 FIRMA INVALIDA.
+ */
 function getDate() {
-  const date = new Date();
-  const offset = date.getTimezoneOffset();
-  const offsetHours = Math.abs(Math.floor(offset / 60)).toString().padStart(2, '0');
-  const offsetMinutes = Math.abs(offset % 60).toString().padStart(2, '0');
-  const sign = offset <= 0 ? '+' : '-';
-
-  return date.toISOString().slice(0, 19) + sign + offsetHours + ':' + offsetMinutes;
+  const now = new Date();
+  const offsetMinutes = -now.getTimezoneOffset(); // positivo al este de UTC
+  const local = new Date(now.getTime() + offsetMinutes * 60000);
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const abs = Math.abs(offsetMinutes);
+  const hours = String(Math.floor(abs / 60)).padStart(2, '0');
+  const minutes = String(abs % 60).padStart(2, '0');
+  return `${local.toISOString().slice(0, 19)}${sign}${hours}:${minutes}`;
 }
 
 // Firma moderna con C14N real (Uanataca, Lazzate, etc.)

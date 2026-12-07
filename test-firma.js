@@ -59,7 +59,13 @@ function canonicalizarTexto(xml) {
   if (!ok) { fallos++; console.log('❌ La firma RSA del SignedInfo no verifica'); }
   else console.log('✅ Firma RSA del SignedInfo verificada con la clave pública');
 
-  // 3. El .p12 también puede pasarse como contenido (Buffer, Uint8Array o ArrayBuffer)
+  // 3. La hora de firma representa el instante actual en cualquier zona horaria (TZ)
+  const signingTime = firmado.match(/<xades:SigningTime>([^<]+)<\/xades:SigningTime>/)[1];
+  const desfase = Math.abs(Date.parse(signingTime) - Date.now());
+  if (!/[+-]\d{2}:\d{2}$/.test(signingTime) || desfase > 120000) { fallos++; console.log(`❌ SigningTime ${signingTime} (TZ=${process.env.TZ || 'local'}) difiere ${Math.round(desfase / 60000)} min de la hora actual`); }
+  else console.log(`✅ SigningTime correcto en TZ=${process.env.TZ || 'local'}: ${signingTime}`);
+
+  // 4. El .p12 también puede pasarse como contenido (Buffer, Uint8Array o ArrayBuffer)
   const p12Buffer = Buffer.from(url.split(',')[1], 'base64');
   for (const [nombre, origen] of [['Buffer', p12Buffer], ['Uint8Array', new Uint8Array(p12Buffer)], ['ArrayBuffer', p12Buffer.buffer.slice(p12Buffer.byteOffset, p12Buffer.byteOffset + p12Buffer.byteLength)]]) {
     const firmadoContenido = await sign(origen, 'clave', invoiceXml);
