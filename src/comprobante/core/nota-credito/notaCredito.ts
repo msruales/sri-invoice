@@ -5,7 +5,7 @@ import {
   withCodDoc,
 } from '../comprobanteElectronico/comprobanteElectronico';
 import { DetalleNotaCredito } from '../detalle/detalleNotaCredito';
-import { formatCantidad, formatNumber, formatTarifa, preciseCalculation } from '../../utils';
+import { formatCantidad, formatNumber, preciseCalculation } from '../../utils';
 import { ValidadorComprobante } from '../validaciones';
 
 export interface INotaCredito extends IComprobanteElectronico {
@@ -153,7 +153,7 @@ export class NotaCredito extends ComprobanteElectronico {
               impuesto: detalle.impuestos.map((impuesto) => ({
                 codigo: impuesto.codigo,
                 codigoPorcentaje: impuesto.codigoPorcentaje,
-                tarifa: formatTarifa(impuesto.tarifa),
+                tarifa: impuesto.tarifaXml(),
                 baseImponible: impuesto.baseImponible,
                 valor: impuesto.valor,
               })),

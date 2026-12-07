@@ -1,6 +1,6 @@
 import { DetalleFactura, Pago } from '../';
 import { Invoice } from '../types';
-import { formatCantidad, formatNumber, formatTarifa, preciseCalculation } from '../../utils';
+import { formatCantidad, formatNumber, preciseCalculation } from '../../utils';
 import { ValidadorComprobante } from '../validaciones';
 import {
   ComprobanteElectronico,
@@ -145,7 +145,7 @@ export class Factura extends ComprobanteElectronico {
               codigoPorcentaje: data.codigoPorcentaje,
               descuentoAdicional: '0',
               baseImponible: data.baseImponible,
-              tarifa: formatTarifa(data.tarifa),
+              tarifa: data.tarifaXml(),
               valor: data.valor,
             })),
           },
@@ -176,7 +176,7 @@ export class Factura extends ComprobanteElectronico {
               impuesto: detalle.impuestos.map((impuesto) => ({
                 codigo: impuesto.codigo,
                 codigoPorcentaje: impuesto.codigoPorcentaje,
-                tarifa: formatTarifa(impuesto.tarifa),
+                tarifa: impuesto.tarifaXml(),
                 baseImponible: impuesto.baseImponible,
                 valor: impuesto.valor,
               })),

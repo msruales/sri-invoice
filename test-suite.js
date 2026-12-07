@@ -618,6 +618,51 @@ test('Descuento NaN (Number(undefined)) da un error claro, no un XML con NaN', (
   esperaError(() => f.generateComprobanteXml(), 'descuento no es un número válido');
 });
 
+test('ICE ad valorem: la base del IVA incluye el ICE, en cualquier orden (ejemplo de la ficha)', () => {
+  for (const orden of ['ice-primero', 'iva-primero']) {
+    const d = new DetalleFactura({ codigoPrincipal: 'V1', descripcion: 'Vehículo', cantidad: 1, precioUnitario: 295000 });
+    if (orden === 'ice-primero') { d.addImpuesto(3, 3073, 5); d.addImpuesto(2, 4, 15); }
+    else { d.addImpuesto(2, 4, 15); d.addImpuesto(3, 3073, 5); }
+    const ice = d.impuestos.find(i => i.codigo === '3'), iva = d.impuestos.find(i => i.codigo === '2');
+    if (ice.valor !== '14750.00' || ice.baseImponible !== '295000.00') throw new Error(`${orden} ICE ${ice.baseImponible}/${ice.valor}`);
+    if (iva.baseImponible !== '309750.00' || iva.valor !== '46462.50') throw new Error(`${orden} IVA ${iva.baseImponible}/${iva.valor}`);
+  }
+});
+
+test('ICE específico con valor calculado y factura con ICE + IRBPNR cuadra', () => {
+  const f = new Factura(baseComprobante(nuevaInfoTributaria()));
+  const licor = new DetalleFactura({ codigoPrincipal: 'L1', descripcion: 'Licor 750ml', cantidad: 2, precioUnitario: 20 });
+  licor.addImpuesto(3, 3031, undefined, { valor: 6.4 });
+  licor.addImpuesto(2, 4, 15);
+  const agua = new DetalleFactura({ codigoPrincipal: 'A1', descripcion: 'Agua botella', cantidad: 10, precioUnitario: 0.5 });
+  agua.addImpuesto(2, 4, 15);
+  agua.addImpuesto(5, 5001);
+  f.addDetalle(licor); f.addDetalle(agua);
+  // licor: 40 + ICE 6.40 -> IVA 15% de 46.40 = 6.96 ; agua: 5.00 -> IVA 0.75, IRBPNR 10 x 0.02 = 0.20
+  const total = 40 + 6.4 + 6.96 + 5 + 0.75 + 0.2;
+  f.addPago(new Pago({ formaPago: '01', total }));
+  const xml = f.generateComprobanteXml().invoiceXml;
+  if (!xml.includes(`<importeTotal>${total.toFixed(2)}</importeTotal>`)) throw new Error('importeTotal ' + xml.match(/<importeTotal>[^<]*/)[0]);
+  if (!/<codigo>5<\/codigo>\s*<codigoPorcentaje>5001<\/codigoPorcentaje>\s*<tarifa>0.02<\/tarifa>\s*<baseImponible>10.00<\/baseImponible>\s*<valor>0.20<\/valor>/.test(xml)) throw new Error('IRBPNR mal formado');
+  if (!/<codigo>3<\/codigo>\s*<codigoPorcentaje>3031<\/codigoPorcentaje>\s*<tarifa>16<\/tarifa>/.test(xml)) throw new Error('tarifa efectiva del ICE específico');
+  const tci = xml.match(/<totalConImpuestos>[\s\S]*?<\/totalConImpuestos>/)[0];
+  if ((tci.match(/<totalImpuesto>/g) || []).length !== 3) throw new Error('totalConImpuestos: ' + tci);
+  if (!/<baseImponible>51.40<\/baseImponible>\s*<tarifa>15<\/tarifa>\s*<valor>7.71<\/valor>/.test(tci)) throw new Error('IVA total: ' + tci);
+});
+
+test('ICE sin tarifa ni valor lanza error claro', () => {
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  esperaError(() => d.addImpuesto(3, 3610), 'indique la tarifa ad valorem o el valor');
+});
+
+test('Nota de crédito con ICE: base del IVA incluye ICE', () => {
+  const nc = new NotaCredito({ ...baseComprobante(nuevaInfoTributaria()), fechaEmisionDocSustento: '01/12/2025', motivo: 'dev', numDocModificado: '001-002-000000001' });
+  const d = new DetalleNotaCredito({ codigoInterno: 'P1', descripcion: 'Perfume', cantidad: 1, precioUnitario: 100 });
+  d.addImpuesto(3, 3610, 20); d.addImpuesto(2, 4, 15); nc.addDetalle(d);
+  const xml = nc.generateComprobanteXml().invoiceXml;
+  if (!xml.includes('<valorModificacion>138.00</valorModificacion>')) throw new Error(xml.match(/<valorModificacion>[^<]*/)[0]);
+});
+
 test('precioUnitario admite hasta 6 decimales y mantiene 2 mínimo', () => {
   const mk = (p) => new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: p }).precioUnitario;
   if (mk(0.125) !== '0.125') throw new Error(`0.125 -> ${mk(0.125)}`);

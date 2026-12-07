@@ -1,4 +1,14 @@
-import { Impuesto } from '../impuesto/impuesto';
+import { CODIGO_ICE, CODIGO_IRBPNR, CODIGO_IVA, Impuesto } from '../impuesto/impuesto';
+
+/** Tarifa del IRBPNR: USD 0.02 por botella plástica no retornable. */
+export const TARIFA_IRBPNR = 0.02;
+
+export interface OpcionesImpuesto {
+  /** Valor ya calculado (ICE con tarifa específica, IRBPNR). */
+  valor?: number;
+  /** Base imponible distinta de la por defecto (IRBPNR: número de botellas). */
+  baseImponible?: number;
+}
 import { arrayImpuestos } from '../data-impuestos';
 import { formatDecimals, formatNumber, preciseCalculation } from '../../utils';
 
@@ -58,52 +68,83 @@ export class DetalleBase {
     return this._precioTotalSinImpuesto;
   }
 
+  /**
+   * Agrega un impuesto a la línea (ficha técnica, tablas 16 a 18).
+   * - IVA (2): tarifa en %; si no se indica, se toma de la tabla 17. Su base es
+   *   precioTotalSinImpuesto + ICE de la línea, y se recalcula si luego se agrega ICE.
+   * - ICE (3): tarifa ad valorem en %, o el valor ya calculado en opciones.valor
+   *   para tarifas específicas (por unidad, litro o gramos de azúcar).
+   * - IRBPNR (5): tarifa en USD por unidad (0.02 por defecto); la base es el número
+   *   de botellas (por defecto la cantidad de la línea).
+   */
   public addImpuesto(
     codigo: number,
     codigoPorcentaje: number,
     tarifa?: number,
+    opciones: OpcionesImpuesto = {},
   ) {
+    const cod = Number(codigo);
+    const codPorcentaje = Number(codigoPorcentaje);
     if (
       this._impuestos.find(
         (impuesto) =>
-          Number(impuesto.codigo) == codigo &&
-                    Number(impuesto.codigoPorcentaje) == codigoPorcentaje,
+          Number(impuesto.codigo) === cod && Number(impuesto.codigoPorcentaje) === codPorcentaje,
       )
     ) {
       throw new Error('El impuesto ya está aplicado');
     }
 
-    const impuesto = arrayImpuestos.find(
-      (impuesto) =>
-        impuesto.codigo === codigo &&
-                impuesto.codigoPorcentaje === codigoPorcentaje,
-    );
+    const nuevo = new Impuesto();
+    nuevo.codigo = cod;
+    nuevo.codigoPorcentaje = codPorcentaje;
 
-    if (impuesto) {
-      const newImpuesto = new Impuesto();
-      newImpuesto.codigo = impuesto.codigo;
-      newImpuesto.codigoPorcentaje = impuesto.codigoPorcentaje;
-      newImpuesto.tarifa = (tarifa !== undefined ? tarifa : impuesto.tarifa) / 100;
-      const valorImpuesto = preciseCalculation(this.precioTotalSinImpuesto * Number(newImpuesto.tarifa));
-      newImpuesto.valor = valorImpuesto;
-      newImpuesto.baseImponible = this.precioTotalSinImpuesto;
-      this._impuestos = [...this.impuestos, newImpuesto];
-    }
-    if (!impuesto && tarifa !== undefined) {
-      const newImpuesto = new Impuesto();
-      newImpuesto.codigo = codigo;
-      newImpuesto.codigoPorcentaje = codigoPorcentaje;
-      newImpuesto.tarifa = tarifa / 100;
-      const valorImpuestoCustom = preciseCalculation(this.precioTotalSinImpuesto * (tarifa / 100));
-      newImpuesto.valor = valorImpuestoCustom;
-      newImpuesto.baseImponible = this.precioTotalSinImpuesto;
-      this._impuestos = [...this.impuestos, newImpuesto];
-    }
-    if (!impuesto && tarifa === undefined) {
-      throw new Error(
-        `Impuesto desconocido (codigo ${codigo}, codigoPorcentaje ${codigoPorcentaje}): indique la tarifa`,
+    if (cod === CODIGO_IRBPNR) {
+      const tarifaPorUnidad = tarifa ?? TARIFA_IRBPNR;
+      const unidades = opciones.baseImponible ?? this._cantidad;
+      nuevo.tarifa = tarifaPorUnidad;
+      nuevo.baseImponible = unidades;
+      nuevo.valor = opciones.valor ?? preciseCalculation(unidades * tarifaPorUnidad);
+    } else if (cod === CODIGO_ICE) {
+      if (tarifa === undefined && opciones.valor === undefined) {
+        throw new Error(`ICE ${codPorcentaje}: indique la tarifa ad valorem o el valor calculado`);
+      }
+      const base = opciones.baseImponible ?? this.precioTotalSinImpuesto;
+      const valor = opciones.valor ?? preciseCalculation(base * Number(tarifa) / 100);
+      const tarifaPorcentaje = tarifa ?? (base > 0 ? preciseCalculation((valor / base) * 100) : 0);
+      nuevo.tarifa = tarifaPorcentaje / 100;
+      nuevo.baseImponible = base;
+      nuevo.valor = valor;
+    } else {
+      const deTabla = arrayImpuestos.find(
+        (impuesto) => impuesto.codigo === cod && impuesto.codigoPorcentaje === codPorcentaje,
       );
+      const tarifaPorcentaje = tarifa !== undefined ? tarifa : deTabla?.tarifa;
+      if (tarifaPorcentaje === undefined) {
+        throw new Error(
+          `Impuesto desconocido (codigo ${cod}, codigoPorcentaje ${codPorcentaje}): indique la tarifa`,
+        );
+      }
+      nuevo.tarifa = tarifaPorcentaje / 100;
+      nuevo.baseImponible = this.precioTotalSinImpuesto;
+      nuevo.valor = preciseCalculation(this.precioTotalSinImpuesto * (tarifaPorcentaje / 100));
     }
+
+    this._impuestos = [...this._impuestos, nuevo];
+    this.recalcularIva();
+  }
+
+  /** Base del IVA = precioTotalSinImpuesto + ICE de la línea (ficha técnica, RIDE punto 8). */
+  private recalcularIva(): void {
+    const ice = this._impuestos
+      .filter((impuesto) => Number(impuesto.codigo) === CODIGO_ICE)
+      .reduce((acc, impuesto) => acc + Number(impuesto.valor), 0);
+    const base = preciseCalculation(this.precioTotalSinImpuesto + ice);
+    this._impuestos
+      .filter((impuesto) => Number(impuesto.codigo) === CODIGO_IVA)
+      .forEach((iva) => {
+        iva.baseImponible = base;
+        iva.valor = preciseCalculation(base * Number(iva.tarifa));
+      });
   }
 
   public tieneImpuestoBase(): boolean {
