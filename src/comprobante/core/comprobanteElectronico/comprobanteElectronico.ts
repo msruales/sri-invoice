@@ -197,6 +197,10 @@ export class ComprobanteElectronico {
     this.detalles.forEach((detalle, i) => {
       const d = detalle as any;
       const n = `detalle ${i + 1}`;
+      const numeroValido = (valor: unknown) => Number.isFinite(Number(valor)) && Number(valor) >= 0;
+      v.regla(numeroValido(d.cantidad), `${n}: cantidad no es un número válido`)
+        .regla(numeroValido(d.precioUnitario), `${n}: precioUnitario no es un número válido`)
+        .regla(numeroValido(d.descuento), `${n}: descuento no es un número válido`);
       v.maxLength(`${n}: descripcion`, d.descripcion, 300)
         .maxLength(`${n}: codigoPrincipal`, d.codigoPrincipal, 25)
         .maxLength(`${n}: codigoAuxiliar`, d.codigoAuxiliar, 25)

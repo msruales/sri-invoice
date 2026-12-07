@@ -611,6 +611,13 @@ test('cantidad sin ruido de coma flotante y pago con unidadTiempo null', () => {
   if (!xml.includes('<cantidad>0.3</cantidad>')) throw new Error('cantidad con ruido');
 });
 
+test('Descuento NaN (Number(undefined)) da un error claro, no un XML con NaN', () => {
+  const f = new Factura(baseComprobante(nuevaInfoTributaria()));
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10, descuento: Number(undefined) });
+  d.addImpuesto(2, 4, 15); f.addDetalle(d); f.addPago(new Pago({ formaPago: '01', total: 11.5 }));
+  esperaError(() => f.generateComprobanteXml(), 'descuento no es un número válido');
+});
+
 test('precioUnitario admite hasta 6 decimales y mantiene 2 mínimo', () => {
   const mk = (p) => new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: p }).precioUnitario;
   if (mk(0.125) !== '0.125') throw new Error(`0.125 -> ${mk(0.125)}`);

@@ -208,11 +208,16 @@ export class Factura extends ComprobanteElectronico {
     };
     this.checkPago();
     this.validarComun(new ValidadorComprobante())
+      .regla(
+        this.pagos.every((pago) => Number.isFinite(Number(pago.total))),
+        'el total de un pago no es un número válido',
+      )
       .maxLength('direccionComprador', this.direccionComprador, 300)
       .maxLength('observaciones', this.observaciones, 300)
       .maxLength('contribuyenteEspecial', this.contribuyenteEspecial, 13)
       .regla(
-        Number(this._propina || 0) <= preciseCalculation(Number(this.totalSinImpuestos) * 0.1),
+        !Number.isFinite(Number(this.totalSinImpuestos)) ||
+          Number(this._propina || 0) <= preciseCalculation(Number(this.totalSinImpuestos) * 0.1),
         'la propina no puede superar el 10% del subtotal',
       )
       .regla(
