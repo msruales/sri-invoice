@@ -3,6 +3,7 @@
  * firma como texto y se calculan los digest sobre el texto.
  */
 import * as forge from 'node-forge';
+import { c14nCanonicalize } from './c14n';
 import { ClavePrivada, DatosP12, Proveedor, validateCertificate } from './certificado';
 import { bigIntToBase64, getRandomNumber, hexToBase64, sha1_base64 } from './utilidades';
 
@@ -69,8 +70,11 @@ export function _signStandard(xml: string, p12Data: DatosP12, provider: Proveedo
 
   xml = xml.replace(/\t|\r/g, '');
 
+  // Digest del comprobante sobre su forma canónica (C14N), como lo verifica el SRI.
+  // Para un XML sin elementos vacíos coincide con el texto; con un elemento vacío
+  // (<x/>, que C14N expande a <x></x>) el digest sobre el texto dejaba la firma inválida.
   const sha1_xml = sha1_base64(
-    xml.replace(/<\?xml[^?]*\?>/i, ''),
+    c14nCanonicalize(xml.replace(/<\?xml[^?]*\?>/i, '')),
     'utf8',
   );
 

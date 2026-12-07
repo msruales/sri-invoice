@@ -55,8 +55,22 @@ export function detalleXml(detalle: DetalleBase) {
   };
 }
 
+/**
+ * Quita los textos vacíos para no emitir elementos vacíos (<x/>): un campo
+ * opcional sin valor se omite. Los obligatorios vacíos los rechaza la validación.
+ */
+function sinVacios(valor: unknown): unknown {
+  if (Array.isArray(valor)) return valor.map(sinVacios);
+  if (valor && typeof valor === 'object') {
+    return Object.fromEntries(Object.entries(valor)
+      .filter(([, v]) => !(typeof v === 'string' && v.trim() === ''))
+      .map(([k, v]) => [k, sinVacios(v)]));
+  }
+  return valor;
+}
+
 /** Documento XML con su declaración (UTF-8). */
 export function documentoXml(contenido: ExpandObject): string {
-  const xml = create(contenido).end({ prettyPrint: true, headless: true });
+  const xml = create(sinVacios(contenido) as ExpandObject).end({ prettyPrint: true, headless: true });
   return `<?xml version="1.0" encoding="UTF-8"?>\n${xml}`;
 }
