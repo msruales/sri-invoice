@@ -6,6 +6,7 @@ import {
 } from '../comprobanteElectronico/comprobanteElectronico';
 import { DetalleNotaCredito } from '../detalle/detalleNotaCredito';
 import { formatNumber, formatTarifa, preciseCalculation } from '../../utils';
+import { ValidadorComprobante } from '../validaciones';
 
 export interface INotaCredito extends IComprobanteElectronico {
     rise?: string;
@@ -107,9 +108,10 @@ export class NotaCredito extends ComprobanteElectronico {
           ptoEmi: this.infoTributaria.codPtoEmision,
           secuencial: this.infoTributaria.secuencial,
           dirMatriz: this.infoTributaria.dirMatriz,
+          // Orden de la ficha: regimenMicroempresas, agenteRetencion, contribuyenteRimpe
+          regimenMicroempresas: this.infoTributaria.regimenMicroempresas,
           agenteRetencion: this.infoTributaria.agenteRetencion,
           contribuyenteRimpe: this.infoTributaria.contribuyenteRimpe,
-          regimenMicroempresas: this.infoTributaria.regimenMicroempresas,
         },
         'infoNotaCredito': {
           fechaEmision: this.fechaEmision,
@@ -177,6 +179,14 @@ export class NotaCredito extends ComprobanteElectronico {
       },
     };
 
+    this.validarComun(new ValidadorComprobante())
+      .regla(
+        this.tipoIdentificacionComprador !== '07',
+        'la nota de crédito no admite consumidor final (07); identifique al comprador',
+      )
+      .maxLength('motivo', this.motivo, 300)
+      .maxLength('contribuyenteEspecial', this.contribuyenteEspecial, 13)
+      .lanzarSiHayErrores('Nota de crédito');
     const invoiceXml = this.generateXml(invoiceObject);
     const accessKey = accessKeyGenerated;
     return { invoiceXml, accessKey };

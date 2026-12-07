@@ -1,6 +1,7 @@
 import { DetalleFactura, Pago } from '../';
 import { Invoice } from '../types';
 import { formatNumber, formatTarifa, preciseCalculation } from '../../utils';
+import { ValidadorComprobante } from '../validaciones';
 import {
   ComprobanteElectronico,
   IComprobanteElectronico,
@@ -119,9 +120,10 @@ export class Factura extends ComprobanteElectronico {
           ptoEmi: this.infoTributaria.codPtoEmision,
           secuencial: this.infoTributaria.secuencial,
           dirMatriz: this.infoTributaria.dirMatriz,
+          // Orden de la ficha: regimenMicroempresas, agenteRetencion, contribuyenteRimpe
+          regimenMicroempresas: this.infoTributaria.regimenMicroempresas,
           agenteRetencion: this.infoTributaria.agenteRetencion,
           contribuyenteRimpe: this.infoTributaria.contribuyenteRimpe,
-          regimenMicroempresas: this.infoTributaria.regimenMicroempresas,
         },
         'infoFactura': {
           fechaEmision: this.fechaEmision,
@@ -202,6 +204,15 @@ export class Factura extends ComprobanteElectronico {
       },
     };
     this.checkPago();
+    this.validarComun(new ValidadorComprobante())
+      .maxLength('direccionComprador', this.direccionComprador, 300)
+      .maxLength('observaciones', this.observaciones, 300)
+      .maxLength('contribuyenteEspecial', this.contribuyenteEspecial, 13)
+      .regla(
+        this.pagos.every((pago) => pago.unidadTiempo.length <= 10),
+        'unidadTiempo de pago supera 10 caracteres',
+      )
+      .lanzarSiHayErrores('Factura');
     const invoiceXml = this.generateXml(invoiceObject);
     const accessKey = accessKeyGenerated;
     return { invoiceXml, accessKey };

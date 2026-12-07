@@ -532,6 +532,47 @@ test('totalConImpuestos emite la tarifa en porcentaje (15, no 0.15)', () => {
   if (/<tarifa>0\.15<\/tarifa>/.test(xml)) throw new Error('Quedó una tarifa en fracción');
 });
 
+test('infoTributaria respeta el orden de la ficha (regimenMicroempresas, agenteRetencion, contribuyenteRimpe)', () => {
+  const xml = facturaSimple({}, {
+    regimenMicroempresas: 'CONTRIBUYENTE RÉGIMEN MICROEMPRESAS',
+    agenteRetencion: 1, contribuyenteRIMPE: 'CONTRIBUYENTE RÉGIMEN RIMPE',
+  }).generateComprobanteXml().invoiceXml;
+  const a = xml.indexOf('<regimenMicroempresas>'), b = xml.indexOf('<agenteRetencion>'), c = xml.indexOf('<contribuyenteRimpe>');
+  if (!(xml.indexOf('</dirMatriz>') < a && a < b && b < c && c < xml.indexOf('</infoTributaria>'))) {
+    throw new Error(`Orden incorrecto: ${a}, ${b}, ${c}`);
+  }
+});
+
+function esperaError(fn, texto) {
+  try { fn(); } catch (e) {
+    if (!e.message.includes(texto)) throw new Error(`Mensaje inesperado: ${e.message}`);
+    return;
+  }
+  throw new Error(`Debió fallar con "${texto}"`);
+}
+
+test('Valida consumidor final, longitudes y RUC antes de generar el XML', () => {
+  esperaError(() => facturaSimple({ tipoIdentificacionComprador: '07', identificacionComprador: '1712345678' })
+    .generateComprobanteXml(), 'consumidor final');
+  facturaSimple({ tipoIdentificacionComprador: '07', identificacionComprador: '9999999999999' }).generateComprobanteXml();
+  esperaError(() => facturaSimple({ razonSocialComprador: 'x'.repeat(301) }).generateComprobanteXml(), 'razonSocialComprador supera 300');
+  esperaError(() => facturaSimple({}, { ruc: '123' }).generateComprobanteXml(), 'ruc debe tener 13');
+  const f = new Factura(baseComprobante(nuevaInfoTributaria()));
+  const d = new DetalleFactura({ codigoPrincipal: 'C'.repeat(26), descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  d.addImpuesto(2, 4, 15); f.addDetalle(d); f.addPago(new Pago({ formaPago: '01', total: 11.5 }));
+  esperaError(() => f.generateComprobanteXml(), 'codigoPrincipal supera 25');
+});
+
+test('Nota de crédito no admite consumidor final', () => {
+  const nc = new NotaCredito({
+    ...baseComprobante(nuevaInfoTributaria(), { tipoIdentificacionComprador: '07', identificacionComprador: '9999999999999' }),
+    fechaEmisionDocSustento: '01/12/2025', motivo: 'm', numDocModificado: '001-002-000000001',
+  });
+  const nd = new DetalleNotaCredito({ codigoInterno: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+  nd.addImpuesto(2, 4, 15); nc.addDetalle(nd);
+  esperaError(() => nc.generateComprobanteXml(), 'no admite consumidor final');
+});
+
 test('precioUnitario admite hasta 6 decimales y mantiene 2 mínimo', () => {
   const mk = (p) => new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: p }).precioUnitario;
   if (mk(0.125) !== '0.125') throw new Error(`0.125 -> ${mk(0.125)}`);

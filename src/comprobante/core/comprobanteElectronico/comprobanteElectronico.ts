@@ -4,6 +4,7 @@ import { DetalleBase } from '../detalle/detalleBase';
 import { formatNumber, generateAccessKey, preciseCalculation } from '../../utils';
 import { ExpandObject } from 'xmlbuilder2/lib/interfaces';
 import { create } from 'xmlbuilder2';
+import { CONSUMIDOR_FINAL_ID, ValidadorComprobante } from '../validaciones';
 
 export interface IComprobanteElectronico {
     infoTributaria: InfoTributaria;
@@ -166,6 +167,40 @@ export class ComprobanteElectronico {
     if (!regex.test(fechaEmision)) {
       throw new Error('Formato de fecha invalido');
     }
+  }
+
+  /** Reglas de la ficha técnica comunes a factura y nota de crédito. */
+  protected validarComun(v: ValidadorComprobante): ValidadorComprobante {
+    const it = this.infoTributaria;
+    v.regla(/^\d{13}$/.test(String(it.ruc)), 'ruc debe tener 13 dígitos')
+      .maxLength('razonSocial', it.razonSocial, 300)
+      .maxLength('nombreComercial', it.nombreComercial, 300)
+      .maxLength('dirMatriz', it.dirMatriz, 300)
+      .maxLength('agenteRetencion', it.agenteRetencion, 8)
+      .maxLength('dirEstablecimiento', this.dirEstablecimiento, 300)
+      .maxLength('razonSocialComprador', this.razonSocialComprador, 300)
+      .maxLength('identificacionComprador', this.identificacionComprador, 20)
+      .maxLength('correoComprador', this.correoComprador, 300)
+      .maxLength('telefonoComprador', this.telefonoComprador, 300)
+      .regla(this.detalles.length > 0, 'debe tener al menos un detalle');
+
+    if (this.tipoIdentificacionComprador === '07') {
+      v.regla(
+        this.identificacionComprador === CONSUMIDOR_FINAL_ID,
+        `consumidor final (07) requiere identificacionComprador ${CONSUMIDOR_FINAL_ID}`,
+      );
+    }
+
+    this.detalles.forEach((detalle, i) => {
+      const d = detalle as any;
+      const n = `detalle ${i + 1}`;
+      v.maxLength(`${n}: descripcion`, d.descripcion, 300)
+        .maxLength(`${n}: codigoPrincipal`, d.codigoPrincipal, 25)
+        .maxLength(`${n}: codigoAuxiliar`, d.codigoAuxiliar, 25)
+        .maxLength(`${n}: codigoInterno`, d.codigoInterno, 25)
+        .maxLength(`${n}: codigoAdicional`, d.codigoAdicional, 25);
+    });
+    return v;
   }
 
   protected generateXml(content: string | ExpandObject) {
