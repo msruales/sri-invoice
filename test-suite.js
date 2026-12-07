@@ -663,6 +663,28 @@ test('Nota de crédito con ICE: base del IVA incluye ICE', () => {
   if (!xml.includes('<valorModificacion>138.00</valorModificacion>')) throw new Error(xml.match(/<valorModificacion>[^<]*/)[0]);
 });
 
+test('RUC Proveedor (Anexo 26), campos adicionales (Anexo 24) y placa (Anexo 25)', () => {
+  const f = facturaSimple({
+    rucProveedor: '1003748488001', placa: 'PCM0123', observaciones: 'obs',
+    camposAdicionales: [{ nombre: 'Gran Contribuyente', valor: 'Resolución NAC-DGERCGC26-00000001' }],
+  });
+  const xml = f.generateComprobanteXml().invoiceXml;
+  if (!xml.includes('<campoAdicional nombre="RUC Proveedor">1003748488001</campoAdicional>')) throw new Error('falta RUC Proveedor');
+  if (!xml.includes('<campoAdicional nombre="Gran Contribuyente">Resolución NAC-DGERCGC26-00000001</campoAdicional>')) throw new Error('falta campo libre');
+  if (!/<moneda>DOLAR<\/moneda>\s*<placa>PCM0123<\/placa>\s*<pagos>/.test(xml)) throw new Error('placa fuera de lugar');
+  const nc = new NotaCredito({ ...baseComprobante(nuevaInfoTributaria(), { rucProveedor: '1003748488001' }), fechaEmisionDocSustento: '01/12/2025', motivo: 'm' });
+  const nd = new DetalleNotaCredito({ codigoInterno: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 }); nd.addImpuesto(2, 4, 15); nc.addDetalle(nd);
+  if (!nc.generateComprobanteXml().invoiceXml.includes('nombre="RUC Proveedor">1003748488001<')) throw new Error('NC sin RUC Proveedor');
+  esperaError(() => facturaSimple({ rucProveedor: '123' }).generateComprobanteXml(), 'rucProveedor debe tener 13');
+  esperaError(() => facturaSimple({ placa: 'ABC 123' }).generateComprobanteXml(), 'placa');
+  esperaError(() => facturaSimple({ camposAdicionales: Array.from({ length: 16 }, (_, i) => ({ nombre: 'c' + i, valor: 'v' })) }).generateComprobanteXml(), 'máximo 15');
+  // sin campos: no se emite infoAdicional
+  const sin = new Factura({ ...baseComprobante(nuevaInfoTributaria()) });
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 }); d.addImpuesto(2, 4, 15); sin.addDetalle(d);
+  sin.addPago(new Pago({ formaPago: '01', total: 11.5 }));
+  if (sin.generateComprobanteXml().invoiceXml.includes('infoAdicional')) throw new Error('infoAdicional vacío emitido');
+});
+
 test('precioUnitario admite hasta 6 decimales y mantiene 2 mínimo', () => {
   const mk = (p) => new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: p }).precioUnitario;
   if (mk(0.125) !== '0.125') throw new Error(`0.125 -> ${mk(0.125)}`);

@@ -46,6 +46,8 @@ export class NotaCredito extends ComprobanteElectronico {
     motivo,
     correoComprador,
     telefonoComprador,
+    rucProveedor,
+    camposAdicionales,
   }: INotaCredito) {
     super({
       correoComprador,
@@ -60,6 +62,8 @@ export class NotaCredito extends ComprobanteElectronico {
       tipoIdentificacionComprador,
       razonSocialComprador,
       obligadoContabilidad,
+      rucProveedor,
+      camposAdicionales,
     });
     this.contribuyenteEspecial = contribuyenteEspecial;
     this.correoComprador = correoComprador;
@@ -160,22 +164,7 @@ export class NotaCredito extends ComprobanteElectronico {
             },
           })),
         },
-        // @ts-ignore
-        'infoAdicional':
-                    this.telefonoComprador || this.correoComprador ?
-                      {
-                        campoAdicional: [
-                          this.telefonoComprador && {
-                            '@nombre': 'Telefono',
-                            '#': this.telefonoComprador,
-                          },
-                          this.correoComprador && {
-                            '@nombre': 'Email',
-                            '#': this.correoComprador,
-                          },
-                        ],
-                      } :
-                      undefined,
+        'infoAdicional': this.construirInfoAdicional(),
       },
     };
 

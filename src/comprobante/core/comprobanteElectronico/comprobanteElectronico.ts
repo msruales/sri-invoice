@@ -25,7 +25,22 @@ export interface IComprobanteElectronico {
     moneda?: string;
     correoComprador?: string;
     telefonoComprador?: string;
+    /**
+     * RUC del proveedor del sistema de facturación (ficha técnica, Anexo 26).
+     * Se emite como campoAdicional nombre="RUC Proveedor".
+     */
+    rucProveedor?: string;
+    /** Campos adicionales libres (p. ej. "Gran Contribuyente", Anexo 24). */
+    camposAdicionales?: CampoAdicional[];
 }
+
+export interface CampoAdicional {
+    nombre: string;
+    valor: string;
+}
+
+/** Máximo de campos adicionales en infoAdicional (ficha técnica 9.10). */
+export const MAX_CAMPOS_ADICIONALES = 15;
 
 /**
  * Copia superficial del InfoTributaria con otro codDoc, sin mutar el original.
@@ -59,6 +74,8 @@ export class ComprobanteElectronico {
 
   protected correoComprador: string | undefined;
   protected telefonoComprador?: string;
+  protected rucProveedor?: string;
+  protected camposAdicionales: CampoAdicional[] = [];
 
   constructor({
     infoTributaria,
@@ -71,6 +88,8 @@ export class ComprobanteElectronico {
     obligadoContabilidad = false,
     telefonoComprador,
     correoComprador,
+    rucProveedor,
+    camposAdicionales = [],
   }: IComprobanteElectronico) {
     this.infoTributaria = infoTributaria;
     this.fechaEmision = fechaEmision;
@@ -82,6 +101,8 @@ export class ComprobanteElectronico {
     this._obligadoContabilidad = obligadoContabilidad;
     this.correoComprador = correoComprador;
     this.telefonoComprador = telefonoComprador;
+    this.rucProveedor = rucProveedor;
+    this.camposAdicionales = camposAdicionales;
   }
 
   get obligadoContabilidad(): 'SI' | 'NO' {
@@ -172,6 +193,21 @@ export class ComprobanteElectronico {
     }
   }
 
+  /**
+   * Campos de infoAdicional: teléfono, email, observaciones, campos libres y
+   * RUC Proveedor (Anexo 26). Devuelve undefined si no hay ninguno.
+   */
+  protected construirInfoAdicional(observaciones?: string) {
+    const campos = [
+      this.telefonoComprador && { '@nombre': 'Telefono', '#': this.telefonoComprador },
+      this.correoComprador && { '@nombre': 'Email', '#': this.correoComprador },
+      observaciones && { '@nombre': 'Observaciones', '#': observaciones },
+      ...this.camposAdicionales.map((campo) => ({ '@nombre': campo.nombre, '#': campo.valor })),
+      this.rucProveedor && { '@nombre': 'RUC Proveedor', '#': this.rucProveedor },
+    ].filter(Boolean) as { '@nombre': string; '#': string }[];
+    return campos.length > 0 ? { campoAdicional: campos } : undefined;
+  }
+
   /** Reglas de la ficha técnica comunes a factura y nota de crédito. */
   protected validarComun(v: ValidadorComprobante): ValidadorComprobante {
     const it = this.infoTributaria;
@@ -185,7 +221,24 @@ export class ComprobanteElectronico {
       .maxLength('identificacionComprador', this.identificacionComprador, 20)
       .maxLength('correoComprador', this.correoComprador, 300)
       .maxLength('telefonoComprador', this.telefonoComprador, 300)
-      .regla(this.detalles.length > 0, 'debe tener al menos un detalle');
+      .regla(this.detalles.length > 0, 'debe tener al menos un detalle')
+      .regla(
+        this.rucProveedor === undefined || /^\d{13}$/.test(String(this.rucProveedor)),
+        'rucProveedor debe tener 13 dígitos',
+      );
+
+    const infoAdicional = this.construirInfoAdicional((this as any).observaciones);
+    const campos = infoAdicional?.campoAdicional ?? [];
+    v.regla(
+      campos.length <= MAX_CAMPOS_ADICIONALES,
+      `infoAdicional admite máximo ${MAX_CAMPOS_ADICIONALES} campos (hay ${campos.length})`,
+    );
+    this.camposAdicionales.forEach((campo, i) => {
+      v.regla(Boolean(campo?.nombre && String(campo.nombre).trim()), `campo adicional ${i + 1}: nombre vacío`)
+        .regla(Boolean(campo?.valor !== undefined && String(campo.valor).trim()), `campo adicional ${i + 1}: valor vacío`)
+        .maxLength(`campo adicional ${i + 1}: nombre`, campo?.nombre, 300)
+        .maxLength(`campo adicional ${i + 1}: valor`, campo?.valor, 300);
+    });
 
     if (this.tipoIdentificacionComprador === '07') {
       v.regla(

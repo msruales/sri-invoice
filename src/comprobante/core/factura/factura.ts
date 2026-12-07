@@ -12,12 +12,15 @@ export interface IFactura extends IComprobanteElectronico {
     direccionComprador: string;
     propina?: number;
     observaciones?: string;
+    /** Placa del vehículo, sin espacios (Anexo 25: transporte comercial). */
+    placa?: string;
 }
 
 export class Factura extends ComprobanteElectronico {
   private contribuyenteEspecial?: number | null;
   private direccionComprador: string;
   private observaciones?: string;
+  private placa?: string;
 
   private _propina = 0.0;
   private pagos: Pago[] = [];
@@ -38,6 +41,9 @@ export class Factura extends ComprobanteElectronico {
     propina = 0.0,
     moneda = 'DOLAR',
     dirEstablecimiento,
+    placa,
+    rucProveedor,
+    camposAdicionales,
   }: IFactura) {
     super({
       moneda,
@@ -52,8 +58,11 @@ export class Factura extends ComprobanteElectronico {
       tipoIdentificacionComprador,
       razonSocialComprador,
       obligadoContabilidad,
+      rucProveedor,
+      camposAdicionales,
     });
 
+    this.placa = placa;
     this.contribuyenteEspecial = contribuyenteEspecial;
     this.direccionComprador = direccionComprador;
     this._propina = propina;
@@ -152,6 +161,7 @@ export class Factura extends ComprobanteElectronico {
           propina: this.propina,
           importeTotal: this.importeTotal,
           moneda: this.moneda,
+          placa: this.placa,
           pagos: {
             pago: this.pagos.map((pago) => ({
               formaPago: pago.formaPago,
@@ -183,27 +193,7 @@ export class Factura extends ComprobanteElectronico {
             },
           })),
         },
-        // @ts-ignore
-        'infoAdicional':
-        // eslint-disable-next-line max-len
-                    this.telefonoComprador || this.correoComprador || this.observaciones ?
-                      {
-                        campoAdicional: [
-                          this.telefonoComprador && {
-                            '@nombre': 'Telefono',
-                            '#': this.telefonoComprador,
-                          },
-                          this.correoComprador && {
-                            '@nombre': 'Email',
-                            '#': this.correoComprador,
-                          },
-                          this.observaciones && {
-                            '@nombre': 'Observaciones',
-                            '#': this.observaciones,
-                          },
-                        ],
-                      } :
-                      undefined,
+        'infoAdicional': this.construirInfoAdicional(this.observaciones),
       },
     };
     this.checkPago();
@@ -211,6 +201,10 @@ export class Factura extends ComprobanteElectronico {
       .regla(
         this.pagos.every((pago) => Number.isFinite(Number(pago.total))),
         'el total de un pago no es un número válido',
+      )
+      .regla(
+        this.placa === undefined || /^[A-Z0-9]{1,20}$/.test(String(this.placa)),
+        'placa: solo letras mayúsculas y números, sin espacios (p. ej. ABC0123)',
       )
       .maxLength('direccionComprador', this.direccionComprador, 300)
       .maxLength('observaciones', this.observaciones, 300)
