@@ -525,6 +525,13 @@ test('Reutilizar un InfoTributaria no cambia el codDoc de otros comprobantes', (
   }
 });
 
+test('totalConImpuestos emite la tarifa en porcentaje (15, no 0.15)', () => {
+  const xml = facturaSimple().generateComprobanteXml().invoiceXml;
+  const total = xml.match(/<totalConImpuestos>[\s\S]*<\/totalConImpuestos>/)[0];
+  if (!/<tarifa>15<\/tarifa>/.test(total)) throw new Error(`totalConImpuestos: ${total}`);
+  if (/<tarifa>0\.15<\/tarifa>/.test(xml)) throw new Error('Quedó una tarifa en fracción');
+});
+
 test('precioUnitario admite hasta 6 decimales y mantiene 2 mínimo', () => {
   const mk = (p) => new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: p }).precioUnitario;
   if (mk(0.125) !== '0.125') throw new Error(`0.125 -> ${mk(0.125)}`);

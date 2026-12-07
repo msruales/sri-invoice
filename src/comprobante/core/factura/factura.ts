@@ -140,7 +140,7 @@ export class Factura extends ComprobanteElectronico {
               codigoPorcentaje: data.codigoPorcentaje,
               descuentoAdicional: '0',
               baseImponible: data.baseImponible,
-              tarifa: data.tarifa,
+              tarifa: formatTarifa(data.tarifa),
               valor: data.valor,
             })),
           },
