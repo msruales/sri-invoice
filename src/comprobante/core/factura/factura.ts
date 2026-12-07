@@ -1,6 +1,6 @@
 import { DetalleFactura, Pago } from '../';
 import { Invoice } from '../types';
-import { formatNumber, formatTarifa, preciseCalculation } from '../../utils';
+import { formatCantidad, formatNumber, formatTarifa, preciseCalculation } from '../../utils';
 import { ValidadorComprobante } from '../validaciones';
 import {
   ComprobanteElectronico,
@@ -98,7 +98,10 @@ export class Factura extends ComprobanteElectronico {
       0,
     );
 
-    const total = preciseCalculation(Number(this.totalSinImpuestos) + sumaImpuestos);
+    // Ficha técnica: VALOR TOTAL = Subtotal + ICE + IRBPNR + IVA + Propina
+    const total = preciseCalculation(
+      Number(this.totalSinImpuestos) + sumaImpuestos + Number(this._propina || 0),
+    );
     return formatNumber(total);
   }
 
@@ -163,7 +166,7 @@ export class Factura extends ComprobanteElectronico {
             codigoPrincipal: detalle.codigoPrincipal,
             codigoAuxiliar: detalle.codigoAuxiliar,
             descripcion: detalle.descripcion,
-            cantidad: detalle.cantidad,
+            cantidad: formatCantidad(detalle.cantidad),
             precioUnitario: detalle.precioUnitario,
             descuento: detalle.descuento,
             precioTotalSinImpuesto: formatNumber(
@@ -209,7 +212,11 @@ export class Factura extends ComprobanteElectronico {
       .maxLength('observaciones', this.observaciones, 300)
       .maxLength('contribuyenteEspecial', this.contribuyenteEspecial, 13)
       .regla(
-        this.pagos.every((pago) => pago.unidadTiempo.length <= 10),
+        Number(this._propina || 0) <= preciseCalculation(Number(this.totalSinImpuestos) * 0.1),
+        'la propina no puede superar el 10% del subtotal',
+      )
+      .regla(
+        this.pagos.every((pago) => (pago.unidadTiempo ?? '').length <= 10),
         'unidadTiempo de pago supera 10 caracteres',
       )
       .lanzarSiHayErrores('Factura');

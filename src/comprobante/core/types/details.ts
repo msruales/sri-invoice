@@ -24,7 +24,7 @@ export type DetailInvoice = {
   codigoAuxiliar?: string;
   descripcion: string;
   unidadMedida?: string;
-  cantidad: number;
+  cantidad: string;
   precioUnitario: string;
   precioSinSubsidio?: string;
   descuento: string;
@@ -37,7 +37,7 @@ export type DetailNoteCredit = {
   codigoInterno: string;
   codigoAdicional?: string;
   descripcion: string;
-  cantidad: number;
+  cantidad: string;
   precioUnitario: string;
   descuento: string;
   precioTotalSinImpuesto: string;

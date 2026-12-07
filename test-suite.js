@@ -573,6 +573,44 @@ test('Nota de crédito no admite consumidor final', () => {
   esperaError(() => nc.generateComprobanteXml(), 'no admite consumidor final');
 });
 
+test('Redondeo mitad hacia arriba en centavos (13.70 x 15% = 2.06; 0.725 x 3 = 2.18)', () => {
+  const casos = [[13.70 * 0.15, 2.06], [0.725 * 3, 2.18], [1.005, 1.01], [2.675, 2.68], [-1.005, -1.01], [10, 10], [0.1 + 0.2, 0.3]];
+  for (const [entrada, esperado] of casos) {
+    if (preciseCalculation(entrada) !== esperado) throw new Error(`${entrada} -> ${preciseCalculation(entrada)}, esperado ${esperado}`);
+  }
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 13.70 });
+  d.addImpuesto(2, 4, 15);
+  if (d.impuestos[0].valor !== '2.06') throw new Error(`IVA de 13.70 al 15% = ${d.impuestos[0].valor}`);
+});
+
+test('totalConImpuestos agrupa por codigo + codigoPorcentaje + tarifa', () => {
+  const f = new Factura(baseComprobante(nuevaInfoTributaria()));
+  const a = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'a', cantidad: 1, precioUnitario: 10 });
+  a.addImpuesto(2, 4, 15);
+  const b = new DetalleFactura({ codigoPrincipal: '2', descripcion: 'b', cantidad: 1, precioUnitario: 10 });
+  b.addImpuesto(3, 4, 10);
+  f.addDetalle(a); f.addDetalle(b);
+  const grupos = f.calcTotalConImpuestos();
+  if (grupos.length !== 2) throw new Error(`Se esperaban 2 grupos, hay ${grupos.length}`);
+});
+
+test('importeTotal incluye la propina y se valida el 10%', () => {
+  const f = facturaSimple({ propina: 1 }, {}, 15, 12.5);
+  const xml = f.generateComprobanteXml().invoiceXml;
+  if (!xml.includes('<importeTotal>12.50</importeTotal>')) throw new Error('importeTotal sin propina');
+  esperaError(() => facturaSimple({ propina: 5 }, {}, 15, 16.5).generateComprobanteXml(), 'propina no puede superar');
+});
+
+test('cantidad sin ruido de coma flotante y pago con unidadTiempo null', () => {
+  const f = new Factura(baseComprobante(nuevaInfoTributaria()));
+  const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 0.1 + 0.2, precioUnitario: 10 });
+  d.addImpuesto(2, 0);
+  f.addDetalle(d);
+  f.addPago(new Pago({ formaPago: '01', total: 3, unidadTiempo: null }));
+  const xml = f.generateComprobanteXml().invoiceXml;
+  if (!xml.includes('<cantidad>0.3</cantidad>')) throw new Error('cantidad con ruido');
+});
+
 test('precioUnitario admite hasta 6 decimales y mantiene 2 mínimo', () => {
   const mk = (p) => new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: p }).precioUnitario;
   if (mk(0.125) !== '0.125') throw new Error(`0.125 -> ${mk(0.125)}`);

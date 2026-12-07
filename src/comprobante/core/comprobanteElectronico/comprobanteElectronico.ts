@@ -127,10 +127,13 @@ export class ComprobanteElectronico {
 
   calcTotalConImpuestos(): Impuesto[] {
     const concatImpuesto = this.concatImpuestos();
-    // Agrupar los impuestos por `codigoPorcentaje` y sumar sus valores
+    // Agrupar por impuesto (codigo + codigoPorcentaje + tarifa) y sumar sus valores
     return concatImpuesto.reduce((acc: Impuesto[], impuesto) => {
       const impuestoExistente = acc.find(
-        (item) => item.codigoPorcentaje === impuesto.codigoPorcentaje,
+        (item) =>
+          item.codigo === impuesto.codigo &&
+          item.codigoPorcentaje === impuesto.codigoPorcentaje &&
+          item.tarifa === impuesto.tarifa,
       );
 
       if (impuestoExistente) {

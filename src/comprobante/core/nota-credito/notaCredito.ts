@@ -5,7 +5,7 @@ import {
   withCodDoc,
 } from '../comprobanteElectronico/comprobanteElectronico';
 import { DetalleNotaCredito } from '../detalle/detalleNotaCredito';
-import { formatNumber, formatTarifa, preciseCalculation } from '../../utils';
+import { formatCantidad, formatNumber, formatTarifa, preciseCalculation } from '../../utils';
 import { ValidadorComprobante } from '../validaciones';
 
 export interface INotaCredito extends IComprobanteElectronico {
@@ -143,7 +143,7 @@ export class NotaCredito extends ComprobanteElectronico {
             codigoInterno: detalle.codigoInterno,
             codigoAdicional: detalle.codigoAdicional,
             descripcion: detalle.descripcion,
-            cantidad: detalle.cantidad,
+            cantidad: formatCantidad(detalle.cantidad),
             precioUnitario: detalle.precioUnitario,
             descuento: detalle.descuento,
             precioTotalSinImpuesto: formatNumber(
