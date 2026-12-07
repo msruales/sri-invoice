@@ -3,8 +3,8 @@ import {
   getSoapClient,
   resolveSoapOptions,
   soapSleep,
-  SoapOptions,
 } from './soapClient';
+import { RespuestaAutorizacion, SoapOptions } from './tipos';
 
 const AUTHORIZATION_TIMEOUT_MS = 10000;
 
@@ -16,7 +16,7 @@ export async function documentAuthorization(
   accessKey: string,
   authorizationUrl: string,
   options: SoapOptions = {},
-): Promise<any> {
+): Promise<RespuestaAutorizacion> {
   const { retryDelayMs, authorizationRetries, operationTimeoutMs } = resolveSoapOptions(options);
   const timeoutMs = operationTimeoutMs ?? AUTHORIZATION_TIMEOUT_MS;
   const params = { claveAccesoComprobante: accessKey };

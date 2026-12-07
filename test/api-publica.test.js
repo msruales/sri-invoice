@@ -15,9 +15,11 @@ function alcanzables(archivo, vistos = new Set()) {
   return vistos;
 }
 
-test('los tipos públicos no dependen de node-forge', () => {
+test.each([
+  ['node-forge', /node-forge/],
+  ['soap (exige @types/sax)', /from ['"]soap['"]/],
+])('los tipos públicos no dependen de %s', (_nombre, patron) => {
   const archivos = [...alcanzables(path.resolve(__dirname, '../dist/index.d.ts'))];
   expect(archivos.length).toBeGreaterThan(10);
-  const conForge = archivos.filter((a) => /node-forge/.test(fs.readFileSync(a, 'utf8')));
-  expect(conForge).toEqual([]);
+  expect(archivos.filter((a) => patron.test(fs.readFileSync(a, 'utf8')))).toEqual([]);
 });

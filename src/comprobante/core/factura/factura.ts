@@ -3,6 +3,7 @@ import { DetailInvoice, Invoice } from '../types';
 import { formatNumber, preciseCalculation } from '../../utils';
 import { detalleXml, infoTributariaXml } from '../xml/secciones';
 import { ValidadorComprobante } from '../validaciones';
+import { ValidacionSriError } from '../../errores';
 import {
   ComprobanteElectronico,
   IComprobanteElectronico,
@@ -101,7 +102,7 @@ export class Factura extends ComprobanteElectronico<DetalleFactura> {
   /** Lanza un error si los pagos no cuadran con el importe total. */
   checkPago(): void {
     const error = this.errorDePago();
-    if (error) throw new Error(error);
+    if (error) throw new ValidacionSriError(error);
   }
 
   addPago(pago: Pago) {

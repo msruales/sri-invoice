@@ -1,3 +1,4 @@
+import { ValidacionSriError } from '../../errores';
 import { CODIGO_ICE, CODIGO_IRBPNR, CODIGO_IVA, Impuesto } from '../impuesto/impuesto';
 
 /** Tarifa del IRBPNR: USD 0.02 por botella plástica no retornable. */
@@ -97,7 +98,7 @@ export class DetalleBase {
           Number(impuesto.codigo) === cod && Number(impuesto.codigoPorcentaje) === codPorcentaje,
       )
     ) {
-      throw new Error('El impuesto ya está aplicado');
+      throw new ValidacionSriError('El impuesto ya está aplicado');
     }
 
     const nuevo = new Impuesto();
@@ -112,7 +113,7 @@ export class DetalleBase {
       nuevo.valor = opciones.valor ?? preciseCalculation(unidades * tarifaPorUnidad);
     } else if (cod === CODIGO_ICE) {
       if (tarifa === undefined && opciones.valor === undefined) {
-        throw new Error(`ICE ${codPorcentaje}: indique la tarifa ad valorem o el valor calculado`);
+        throw new ValidacionSriError(`ICE ${codPorcentaje}: indique la tarifa ad valorem o el valor calculado`);
       }
       const base = opciones.baseImponible ?? this.precioTotalSinImpuesto;
       const valor = opciones.valor ?? preciseCalculation(base * Number(tarifa) / 100);
@@ -126,7 +127,7 @@ export class DetalleBase {
       );
       const tarifaPorcentaje = tarifa !== undefined ? tarifa : deTabla?.tarifa;
       if (tarifaPorcentaje === undefined) {
-        throw new Error(
+        throw new ValidacionSriError(
           `Impuesto desconocido (codigo ${cod}, codigoPorcentaje ${codPorcentaje}): indique la tarifa`,
         );
       }

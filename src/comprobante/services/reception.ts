@@ -1,4 +1,5 @@
-import { callSoapOperation, getSoapClient, SoapOptions } from './soapClient';
+import { callSoapOperation, getSoapClient } from './soapClient';
+import { RespuestaRecepcion, SoapOptions } from './tipos';
 
 /**
  * Envía el comprobante firmado al servicio de recepción del SRI.
@@ -10,7 +11,7 @@ export async function documentReception(
   stringXML: string,
   receptionUrl: string,
   options: SoapOptions = {},
-): Promise<any> {
+): Promise<RespuestaRecepcion> {
   const base64XML = Buffer.from(stringXML).toString('base64');
   const client = await getSoapClient(receptionUrl, options);
   return callSoapOperation(client, 'validarComprobante', { xml: base64XML }, options.operationTimeoutMs);

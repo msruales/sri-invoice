@@ -3,6 +3,7 @@
  * canonicalizado (C14N) e IDs con UUID.
  */
 import * as forge from 'node-forge';
+import { CertificadoError } from '../../errores';
 import { c14nCanonicalize } from './c14n';
 import { ClavePrivada, DatosP12, validateCertificate } from './certificado';
 import { generateUUID, getHashSha1, signData } from './utilidades';
@@ -15,7 +16,7 @@ function normalizeIssuerAttributeShortName(shortName: string): string {
 }
 
 function extractIssuerData(certificate: forge.pki.Certificate): string {
-  return certificate.issuer.attributes.reverse()
+  return [...certificate.issuer.attributes].reverse()
     .filter((attr) => attr.shortName || attr.type)
     .map((attr) => {
       if (attr.shortName) {
@@ -28,12 +29,17 @@ function extractIssuerData(certificate: forge.pki.Certificate): string {
     .join(',');
 }
 
+/** Escapa un texto para ponerlo dentro de un elemento XML. */
+function escaparTexto(texto: string): string {
+  return texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function extractX509Data(certificate: forge.pki.Certificate) {
   const serialNumber = new forge.jsbn.BigInteger(
     Array.from(Buffer.from(certificate.serialNumber, 'hex'))
   ).toString();
 
-  const issuerName = extractIssuerData(certificate);
+  const issuerName = escaparTexto(extractIssuerData(certificate));
 
   const certificateAsAsn1 = forge.pki.certificateToAsn1(certificate);
   const contentAsDer = forge.asn1.toDer(certificateAsAsn1);
@@ -86,7 +92,7 @@ export function _signModern(xml: string, p12Data: DatosP12): string {
   // Para Uanataca usar la primera clave disponible
   const pkcs8 = pkcs8Bags[forge.pki.oids.pkcs8ShroudedKeyBag]?.[0];
   if (!pkcs8) {
-    throw new Error('El certificado .p12 no contiene la clave privada');
+    throw new CertificadoError('El certificado .p12 no contiene la clave privada');
   }
   validateCertificate(certificate);
   const privateKey: ClavePrivada = pkcs8.key ?? pkcs8.asn1;

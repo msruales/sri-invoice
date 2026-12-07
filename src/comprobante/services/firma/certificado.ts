@@ -2,6 +2,7 @@
  * Datos del certificado .p12 (clave, certificado, emisor) y detección del proveedor.
  */
 import * as forge from 'node-forge';
+import { CertificadoError } from '../../errores';
 
 export type Proveedor = 'BANCO_CENTRAL' | 'SECURITY_DATA' | 'UANATACA' | 'LAZZATE' | 'ANF';
 
@@ -23,7 +24,13 @@ export function extractP12Data(arrayBuffer: ArrayBuffer, password: string): Dato
   const arrayUint8 = new Uint8Array(arrayBuffer);
   const der = forge.util.decode64(forge.util.binary.base64.encode(arrayUint8));
   const asn1 = forge.asn1.fromDer(der);
-  const p12 = forge.pkcs12.pkcs12FromAsn1(asn1, password);
+  let p12: forge.pkcs12.Pkcs12Pfx;
+  try {
+    p12 = forge.pkcs12.pkcs12FromAsn1(asn1, password);
+  } catch (error) {
+    // Contraseña incorrecta o archivo dañado (mismo mensaje que node-forge)
+    throw new CertificadoError(error instanceof Error ? error.message : String(error));
+  }
 
   const pkcs8Bags = p12.getBags({
     bagType: forge.pki.oids.pkcs8ShroudedKeyBag,
@@ -35,7 +42,7 @@ export function extractP12Data(arrayBuffer: ArrayBuffer, password: string): Dato
 
   const certBag = certBags[forge.pki.oids.certBag] ?? [];
   if (certBag.length === 0) {
-    throw new Error('El certificado .p12 no contiene certificados');
+    throw new CertificadoError('El certificado .p12 no contiene certificados');
   }
   const friendlyName = certBag[1]?.attributes?.friendlyName?.[0] || '';
 
@@ -85,8 +92,11 @@ export function validateCertificate(certificate: forge.pki.Certificate): Date {
   const notAfter = certificate.validity['notAfter'];
   const currentDate = new Date();
 
-  if (currentDate < notBefore || currentDate > notAfter) {
-    throw new Error('Invalid certificate, certificate has expired');
+  if (currentDate > notAfter) {
+    throw new CertificadoError('Invalid certificate, certificate has expired');
+  }
+  if (currentDate < notBefore) {
+    throw new CertificadoError('Invalid certificate, certificate is not valid yet');
   }
 
   return currentDate;

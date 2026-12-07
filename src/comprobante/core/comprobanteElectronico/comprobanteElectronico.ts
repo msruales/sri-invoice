@@ -1,3 +1,4 @@
+import { ValidacionSriError } from '../../errores';
 import { TipoIdentificacion } from '../catalogos';
 import { InfoTributaria } from '../info-tributaria/infoTributaria';
 import { Impuesto } from '../impuesto/impuesto';
@@ -205,7 +206,7 @@ export abstract class ComprobanteElectronico<TDetalle extends DetalleBase = Deta
     const regex = /^(0[1-9]|[12][0-9]|3[01])\/(0[1-9]|1[012])\/20[0-9]{2}$/;
 
     if (!regex.test(fechaEmision) || !esFechaValida(fechaEmision)) {
-      throw new Error('Formato de fecha invalido');
+      throw new ValidacionSriError('Formato de fecha invalido');
     }
   }
 

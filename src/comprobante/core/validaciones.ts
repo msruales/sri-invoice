@@ -1,3 +1,5 @@
+import { ValidacionSriError } from '../errores';
+
 /**
  * Validaciones previas al XML según la ficha técnica offline del SRI (formatos 1.1.0).
  * Solo se revisan reglas que el SRI rechaza igualmente, para dar un error claro
@@ -28,8 +30,9 @@ export class ValidadorComprobante {
 
   lanzarSiHayErrores(tipoComprobante: string): void {
     if (this.errores.length > 0) {
-      throw new Error(
+      throw new ValidacionSriError(
         `${tipoComprobante} inválida según la ficha técnica del SRI: ${this.errores.join('; ')}`,
+        [...this.errores],
       );
     }
   }

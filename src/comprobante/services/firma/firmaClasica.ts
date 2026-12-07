@@ -3,6 +3,7 @@
  * firma como texto y se calculan los digest sobre el texto.
  */
 import * as forge from 'node-forge';
+import { CertificadoError } from '../../errores';
 import { c14nCanonicalize } from './c14n';
 import { ClavePrivada, DatosP12, Proveedor, validateCertificate } from './certificado';
 import { bigIntToBase64, getRandomNumber, hexToBase64, sha1_base64 } from './utilidades';
@@ -52,7 +53,7 @@ export function _signStandard(xml: string, p12Data: DatosP12, provider: Proveedo
     pkcs8 = claves[0];
   }
   if (!pkcs8) {
-    throw new Error(provider === 'BANCO_CENTRAL' ?
+    throw new CertificadoError(provider === 'BANCO_CENTRAL' ?
       'El certificado del Banco Central no contiene la clave "Signing Key"' :
       'El certificado .p12 no contiene la clave privada');
   }
@@ -63,7 +64,8 @@ export function _signStandard(xml: string, p12Data: DatosP12, provider: Proveedo
   const issuerName = [...issuerAttrs]
     .reverse()
     .map((attr) => `${attr.shortName}=${attr.value}`)
-    .join(', ');
+    .join(', ')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
   const certData = prepareCertificateData(certificate, key);
   const hash_certificateX509_der = sha1_base64(certData.certificateX509_der);
