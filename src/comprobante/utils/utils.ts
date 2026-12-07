@@ -1,3 +1,5 @@
+import { createHmac } from 'crypto';
+
 export type GenerateAccessKey = {
   date: string;
   /*
@@ -16,7 +18,21 @@ export type GenerateAccessKey = {
   establishment: string;
   emissionPoint: string;
   sequential: string;
+  /** Código numérico de 8 dígitos; si no se indica, se genera al azar. */
+  numericCode?: string;
 };
+
+/**
+ * Código numérico de 8 dígitos determinista (HMAC-SHA256 con un secreto del emisor).
+ * La ficha técnica deja el algoritmo a criterio del emisor. Con el mismo secreto y
+ * los mismos datos del comprobante se obtiene siempre la misma clave de acceso, así
+ * un reintento no genera una clave nueva para el mismo secuencial.
+ */
+export function generarCodigoNumerico(secreto: string, partes: Array<string | number>): string {
+  if (!secreto) throw new Error('generarCodigoNumerico: falta el secreto');
+  const hmac = createHmac('sha256', secreto).update(partes.join('|')).digest();
+  return String(hmac.readUInt32BE(0) % 100000000).padStart(8, '0');
+}
 
 export function generateAccessKey(accessKeyData: GenerateAccessKey) {
   let accessKey = '';
@@ -27,7 +43,10 @@ export function generateAccessKey(accessKeyData: GenerateAccessKey) {
   accessKey += accessKeyData.establishment; // Establecimiento
   accessKey += accessKeyData.emissionPoint; // Punto de emision
   accessKey += accessKeyData.sequential; // Secuencial
-  accessKey += generateRandomEightDigitNumber(); // Código numérico
+  if (accessKeyData.numericCode !== undefined && !/^\d{8}$/.test(accessKeyData.numericCode)) {
+    throw new Error('El código numérico de la clave de acceso debe tener 8 dígitos');
+  }
+  accessKey += accessKeyData.numericCode ?? generateRandomEightDigitNumber(); // Código numérico
   accessKey += '1'; // Tipo de emisión
   accessKey += generateVerificatorDigit(accessKey); // Dígito verificador
   return accessKey;

@@ -44,6 +44,7 @@ export class Factura extends ComprobanteElectronico {
     placa,
     rucProveedor,
     camposAdicionales,
+    codigoNumerico,
   }: IFactura) {
     super({
       moneda,
@@ -60,6 +61,7 @@ export class Factura extends ComprobanteElectronico {
       obligadoContabilidad,
       rucProveedor,
       camposAdicionales,
+      codigoNumerico,
     });
 
     this.placa = placa;
