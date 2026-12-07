@@ -8,7 +8,7 @@ import {
 import { DetalleNotaCredito } from '../detalle/detalleNotaCredito';
 import { formatNumber, preciseCalculation } from '../../utils';
 import { detalleXml, infoTributariaXml } from '../xml/secciones';
-import { ValidadorComprobante } from '../validaciones';
+import { esFechaValida, ValidadorComprobante } from '../validaciones';
 
 export interface INotaCredito extends IComprobanteElectronico {
     rise?: string;
@@ -142,7 +142,11 @@ export class NotaCredito extends ComprobanteElectronico<DetalleNotaCredito> {
         this.tipoIdentificacionComprador !== '07',
         'la nota de crédito no admite consumidor final (07); identifique al comprador',
       )
+      .requerido('motivo', this.motivo)
       .maxLength('motivo', this.motivo, 300)
+      .regla(/^\d{3}-\d{3}-\d{9}$/.test(String(this.numDocModificado ?? '')),
+        'numDocModificado es obligatorio con el formato 001-001-000000001')
+      .regla(esFechaValida(this.fechaEmisionDocSustento), 'fechaEmisionDocSustento debe ser una fecha dd/mm/aaaa válida')
       .maxLength('contribuyenteEspecial', this.contribuyenteEspecial, 13)
       .lanzarSiHayErrores('Nota de crédito');
   }

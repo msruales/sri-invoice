@@ -655,7 +655,7 @@ test('RUC Proveedor (Anexo 26), campos adicionales (Anexo 24) y placa (Anexo 25)
   if (!xml.includes('<campoAdicional nombre="RUC Proveedor">1003748488001</campoAdicional>')) throw new Error('falta RUC Proveedor');
   if (!xml.includes('<campoAdicional nombre="Gran Contribuyente">Resolución NAC-DGERCGC26-00000001</campoAdicional>')) throw new Error('falta campo libre');
   if (!/<moneda>DOLAR<\/moneda>\s*<placa>PCM0123<\/placa>\s*<pagos>/.test(xml)) throw new Error('placa fuera de lugar');
-  const nc = new NotaCredito({ ...baseComprobante(nuevaInfoTributaria(), { rucProveedor: '1003748488001' }), fechaEmisionDocSustento: '01/12/2025', motivo: 'm' });
+  const nc = new NotaCredito({ ...baseComprobante(nuevaInfoTributaria(), { rucProveedor: '1003748488001' }), fechaEmisionDocSustento: '01/12/2025', motivo: 'm', numDocModificado: '001-002-000000001' });
   const nd = new DetalleNotaCredito({ codigoInterno: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 }); nd.addImpuesto(2, 4, 15); nc.addDetalle(nd);
   if (!nc.generateComprobanteXml().invoiceXml.includes('nombre="RUC Proveedor">1003748488001<')) throw new Error('NC sin RUC Proveedor');
   esperaError(() => facturaSimple({ rucProveedor: '123' }).generateComprobanteXml(), 'rucProveedor debe tener 13');
@@ -688,4 +688,53 @@ test('precioUnitario admite hasta 6 decimales y mantiene 2 mínimo', () => {
   if (mk(10) !== '10.00') throw new Error(`10 -> ${mk(10)}`);
   if (mk(1.5) !== '1.50') throw new Error(`1.5 -> ${mk(1.5)}`);
   if (mk(0.123456) !== '0.123456') throw new Error(`0.123456 -> ${mk(0.123456)}`);
+});
+
+describe('Validaciones que protegen la clave de acceso', () => {
+  test.each([
+    ['secuencial negativo', { secuencial: -3 }, 'secuencial debe ser un entero'],
+    ['secuencial decimal', { secuencial: 3.7 }, 'secuencial debe ser un entero'],
+    ['secuencial de más de 9 dígitos', { secuencial: 1e12 }, 'secuencial debe ser un entero'],
+    ['secuencial cero', { secuencial: 0 }, 'secuencial debe ser un entero'],
+    ['establecimiento de 1 dígito', { codEstablecimiento: '1' }, 'codEstablecimiento debe tener 3 dígitos'],
+    ['punto de emisión con letras', { codPtoEmision: 'ABC' }, 'codPtoEmision debe tener 3 dígitos'],
+    ['razón social vacía', { razonSocial: '  ' }, 'razonSocial es obligatorio'],
+  ])('rechaza %s', (_caso, info, mensaje) => {
+    esperaError(() => facturaSimple({}, info).generateComprobanteXml(), mensaje);
+  });
+
+  test('rechaza fechas que no existen (31/02)', () => {
+    esperaError(() => facturaSimple({ fechaEmision: '31/02/2025' }).generateComprobanteXml(), 'Formato de fecha invalido');
+  });
+
+  test('rechaza una factura sin pagos y un pago que no cuadra, junto con otros errores', () => {
+    const sinPagos = new Factura(baseComprobante(nuevaInfoTributaria()));
+    const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+    d.addImpuesto(2, 4, 15);
+    sinPagos.addDetalle(d);
+    esperaError(() => sinPagos.generateComprobanteXml(), 'debe tener al menos una forma de pago');
+    // el error de pago ya no oculta los demás: se informan juntos
+    let mensaje = '';
+    try {
+      facturaSimple({ razonSocialComprador: '' }, {}, 15, 99).generateComprobanteXml();
+    } catch (e) {
+      mensaje = e.message;
+    }
+    expect(mensaje).toContain('no coincide con el importe total');
+    expect(mensaje).toContain('razonSocialComprador es obligatorio');
+  });
+
+  test('la nota de crédito exige numDocModificado y fechaEmisionDocSustento válidos', () => {
+    const nc = (extra) => {
+      const n = new NotaCredito({ ...baseComprobante(nuevaInfoTributaria()), fechaEmisionDocSustento: '01/12/2025', motivo: 'm', numDocModificado: '001-002-000000001', ...extra });
+      const det = new DetalleNotaCredito({ codigoInterno: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+      det.addImpuesto(2, 4, 15);
+      n.addDetalle(det);
+      return n;
+    };
+    nc({}).generateComprobanteXml();
+    esperaError(() => nc({ numDocModificado: undefined }).generateComprobanteXml(), 'numDocModificado es obligatorio');
+    esperaError(() => nc({ numDocModificado: '1-2-3' }).generateComprobanteXml(), 'numDocModificado es obligatorio');
+    esperaError(() => nc({ fechaEmisionDocSustento: '31/02/2025' }).generateComprobanteXml(), 'fechaEmisionDocSustento');
+  });
 });

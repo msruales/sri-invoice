@@ -5,7 +5,7 @@ import { DetalleBase } from '../detalle/detalleBase';
 import { formatNumber, generateAccessKey, preciseCalculation } from '../../utils';
 import { ExpandObject } from 'xmlbuilder2/lib/interfaces';
 import { documentoXml } from '../xml/secciones';
-import { CONSUMIDOR_FINAL_ID, ValidadorComprobante } from '../validaciones';
+import { CONSUMIDOR_FINAL_ID, esFechaValida, ValidadorComprobante } from '../validaciones';
 
 export interface IComprobanteElectronico {
     infoTributaria: InfoTributaria;
@@ -204,7 +204,7 @@ export abstract class ComprobanteElectronico<TDetalle extends DetalleBase = Deta
     const fechaEmision = this.fechaEmision;
     const regex = /^(0[1-9]|[12][0-9]|3[01])\/(0[1-9]|1[012])\/20[0-9]{2}$/;
 
-    if (!regex.test(fechaEmision)) {
+    if (!regex.test(fechaEmision) || !esFechaValida(fechaEmision)) {
       throw new Error('Formato de fecha invalido');
     }
   }
@@ -228,6 +228,17 @@ export abstract class ComprobanteElectronico<TDetalle extends DetalleBase = Deta
   protected validarComun(v: ValidadorComprobante): ValidadorComprobante {
     const it = this.infoTributaria;
     v.regla(/^\d{13}$/.test(String(it.ruc)), 'ruc debe tener 13 dígitos')
+      // La serie y el secuencial forman la clave de acceso: deben tener la longitud exacta
+      .regla(/^\d{3}$/.test(String(it.codEstablecimiento)), 'codEstablecimiento debe tener 3 dígitos (p. ej. 001)')
+      .regla(/^\d{3}$/.test(String(it.codPtoEmision)), 'codPtoEmision debe tener 3 dígitos (p. ej. 001)')
+      .regla(/^\d{9}$/.test(String(it.secuencial)) && Number(it.secuencial) > 0,
+        'secuencial debe ser un entero entre 1 y 999999999')
+      .regla(Number(it.tipoEmision) === 1, 'tipoEmision debe ser 1 (emisión normal)')
+      .regla(/^\d{49}$/.test(this._accessKey), 'la clave de acceso generada no tiene 49 dígitos')
+      .requerido('razonSocial', it.razonSocial)
+      .requerido('dirMatriz', it.dirMatriz)
+      .requerido('razonSocialComprador', this.razonSocialComprador)
+      .requerido('identificacionComprador', this.identificacionComprador)
       .maxLength('razonSocial', it.razonSocial, 300)
       .maxLength('nombreComercial', it.nombreComercial, 300)
       .maxLength('dirMatriz', it.dirMatriz, 300)
@@ -269,6 +280,7 @@ export abstract class ComprobanteElectronico<TDetalle extends DetalleBase = Deta
       v.regla(numeroValido(detalle.cantidad), `${n}: cantidad no es un número válido`)
         .regla(numeroValido(detalle.precioUnitario), `${n}: precioUnitario no es un número válido`)
         .regla(numeroValido(detalle.descuento), `${n}: descuento no es un número válido`)
+        .requerido(`${n}: descripcion`, detalle.descripcion)
         .maxLength(`${n}: descripcion`, detalle.descripcion, 300);
       detalle.codigosProducto().forEach(([campo, valor]) => v.maxLength(`${n}: ${campo}`, valor, 25));
     });

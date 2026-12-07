@@ -82,19 +82,26 @@ export class Factura extends ComprobanteElectronico<DetalleFactura> {
     return formatNumber(totalDescuento);
   }
 
-  checkPago(): void {
+  /**
+   * Error si la suma de los pagos difiere del importe total en más de 0.01
+   * (tolerancia de redondeo aceptada por el SRI); undefined si cuadra.
+   */
+  errorDePago(): string | undefined {
     const totalPago = this.pagos.reduce((acc, pago) => {
       return preciseCalculation(acc + Number(pago.total));
     }, 0);
     const importeTotal = preciseCalculation(Number(this.importeTotal));
-
-    // Tolerancia para diferencias de redondeo muy pequeñas (hasta 0.01)
     const diferencia = Math.abs(importeTotal - totalPago);
-    const tolerancia = 0.01;
-
-    if (diferencia > tolerancia) {
-      throw new Error(`El pago (${totalPago}) no coincide con el importe total (${importeTotal}). Diferencia: ${diferencia.toFixed(4)}`);
+    if (diferencia > 0.01) {
+      return `El pago (${totalPago}) no coincide con el importe total (${importeTotal}). Diferencia: ${diferencia.toFixed(4)}`;
     }
+    return undefined;
+  }
+
+  /** Lanza un error si los pagos no cuadran con el importe total. */
+  checkPago(): void {
+    const error = this.errorDePago();
+    if (error) throw new Error(error);
   }
 
   addPago(pago: Pago) {
@@ -169,8 +176,10 @@ export class Factura extends ComprobanteElectronico<DetalleFactura> {
   }
 
   protected validar(): void {
-    this.checkPago();
+    const errorDePago = this.errorDePago();
     this.validarComun(new ValidadorComprobante())
+      .regla(this.pagos.length > 0, 'debe tener al menos una forma de pago')
+      .regla(!errorDePago, errorDePago ?? '')
       .regla(
         this.pagos.every((pago) => Number.isFinite(Number(pago.total))),
         'el total de un pago no es un número válido',
