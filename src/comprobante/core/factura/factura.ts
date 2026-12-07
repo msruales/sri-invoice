@@ -1,7 +1,9 @@
 import { DetalleFactura, Pago } from '../';
-import { Invoice } from '../types';
-import { formatCantidad, formatNumber, preciseCalculation } from '../../utils';
+import { DetailInvoice, Invoice } from '../types';
+import { formatNumber, preciseCalculation } from '../../utils';
+import { detalleXml, infoTributariaXml } from '../xml/secciones';
 import { ValidadorComprobante } from '../validaciones';
+import { ValidacionSriError } from '../../errores';
 import {
   ComprobanteElectronico,
   IComprobanteElectronico,
@@ -16,7 +18,7 @@ export interface IFactura extends IComprobanteElectronico {
     placa?: string;
 }
 
-export class Factura extends ComprobanteElectronico {
+export class Factura extends ComprobanteElectronico<DetalleFactura> {
   private contribuyenteEspecial?: number | null;
   private direccionComprador: string;
   private observaciones?: string;
@@ -24,7 +26,6 @@ export class Factura extends ComprobanteElectronico {
 
   private _propina = 0.0;
   private pagos: Pago[] = [];
-  detalles: DetalleFactura[] = [];
 
   constructor({
     infoTributaria,
@@ -71,6 +72,10 @@ export class Factura extends ComprobanteElectronico {
     this.observaciones = observaciones;
   }
 
+  protected observacionesInfoAdicional(): string | undefined {
+    return this.observaciones;
+  }
+
   get totalDescuento(): string {
     const totalDescuento = this.detalles.reduce((acc, detalle) => {
       return preciseCalculation(acc + Number(detalle.descuento));
@@ -78,19 +83,26 @@ export class Factura extends ComprobanteElectronico {
     return formatNumber(totalDescuento);
   }
 
-  checkPago(): void {
+  /**
+   * Error si la suma de los pagos difiere del importe total en más de 0.01
+   * (tolerancia de redondeo aceptada por el SRI); undefined si cuadra.
+   */
+  errorDePago(): string | undefined {
     const totalPago = this.pagos.reduce((acc, pago) => {
       return preciseCalculation(acc + Number(pago.total));
     }, 0);
     const importeTotal = preciseCalculation(Number(this.importeTotal));
-
-    // Tolerancia para diferencias de redondeo muy pequeñas (hasta 0.01)
     const diferencia = Math.abs(importeTotal - totalPago);
-    const tolerancia = 0.01;
-
-    if (diferencia > tolerancia) {
-      throw new Error(`El pago (${totalPago}) no coincide con el importe total (${importeTotal}). Diferencia: ${diferencia.toFixed(4)}`);
+    if (diferencia > 0.01) {
+      return `El pago (${totalPago}) no coincide con el importe total (${importeTotal}). Diferencia: ${diferencia.toFixed(4)}`;
     }
+    return undefined;
+  }
+
+  /** Lanza un error si los pagos no cuadran con el importe total. */
+  checkPago(): void {
+    const error = this.errorDePago();
+    if (error) throw new ValidacionSriError(error);
   }
 
   addPago(pago: Pago) {
@@ -116,29 +128,12 @@ export class Factura extends ComprobanteElectronico {
     return formatNumber(total);
   }
 
-  generateComprobanteXml(): { invoiceXml: string; accessKey: string } {
-    const accessKeyGenerated = this.accessKey;
-    const invoiceObject: Invoice = {
+  protected contenidoXml(claveAcceso: string): Invoice {
+    return {
       factura: {
         '@id': 'comprobante',
         '@version': '1.1.0',
-        'infoTributaria': {
-          ambiente: this.infoTributaria.ambiente,
-          tipoEmision: this.infoTributaria.tipoEmision,
-          razonSocial: this.infoTributaria.razonSocial,
-          nombreComercial: this.infoTributaria.nombreComercial,
-          ruc: this.infoTributaria.ruc,
-          claveAcceso: accessKeyGenerated,
-          codDoc: this.infoTributaria.codDoc,
-          estab: this.infoTributaria.codEstablecimiento,
-          ptoEmi: this.infoTributaria.codPtoEmision,
-          secuencial: this.infoTributaria.secuencial,
-          dirMatriz: this.infoTributaria.dirMatriz,
-          // Orden de la ficha: regimenMicroempresas, agenteRetencion, contribuyenteRimpe
-          regimenMicroempresas: this.infoTributaria.regimenMicroempresas,
-          agenteRetencion: this.infoTributaria.agenteRetencion,
-          contribuyenteRimpe: this.infoTributaria.contribuyenteRimpe,
-        },
+        'infoTributaria': infoTributariaXml(this.infoTributaria, claveAcceso),
         'infoFactura': {
           fechaEmision: this.fechaEmision,
           dirEstablecimiento: this.dirEstablecimiento,
@@ -174,32 +169,18 @@ export class Factura extends ComprobanteElectronico {
           },
         },
         'detalles': {
-          detalle: this.detalles.map((detalle) => ({
-            codigoPrincipal: detalle.codigoPrincipal,
-            codigoAuxiliar: detalle.codigoAuxiliar,
-            descripcion: detalle.descripcion,
-            cantidad: formatCantidad(detalle.cantidad),
-            precioUnitario: detalle.precioUnitario,
-            descuento: detalle.descuento,
-            precioTotalSinImpuesto: formatNumber(
-              detalle.precioTotalSinImpuesto,
-            ),
-            impuestos: {
-              impuesto: detalle.impuestos.map((impuesto) => ({
-                codigo: impuesto.codigo,
-                codigoPorcentaje: impuesto.codigoPorcentaje,
-                tarifa: impuesto.tarifaXml(),
-                baseImponible: impuesto.baseImponible,
-                valor: impuesto.valor,
-              })),
-            },
-          })),
+          detalle: this.detalles.map((detalle) => detalleXml(detalle) as unknown as DetailInvoice),
         },
         'infoAdicional': this.construirInfoAdicional(this.observaciones),
       },
     };
-    this.checkPago();
+  }
+
+  protected validar(): void {
+    const errorDePago = this.errorDePago();
     this.validarComun(new ValidadorComprobante())
+      .regla(this.pagos.length > 0, 'debe tener al menos una forma de pago')
+      .regla(!errorDePago, errorDePago ?? '')
       .regla(
         this.pagos.every((pago) => Number.isFinite(Number(pago.total))),
         'el total de un pago no es un número válido',
@@ -221,8 +202,6 @@ export class Factura extends ComprobanteElectronico {
         'unidadTiempo de pago supera 10 caracteres',
       )
       .lanzarSiHayErrores('Factura');
-    const invoiceXml = this.generateXml(invoiceObject);
-    const accessKey = accessKeyGenerated;
-    return { invoiceXml, accessKey };
   }
+
 }

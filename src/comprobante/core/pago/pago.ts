@@ -1,3 +1,4 @@
+import { FormaPago } from '../catalogos';
 import { formatNumber } from '../../utils';
 
 export interface IPago {
@@ -11,14 +12,14 @@ export interface IPago {
    *  20 -> OTROS CON UTILIZACION DEL SISTEMA FINANCIERO
    *  21 -> ENDOSO DE TITULOS
    */
-  formaPago: '01' | '15' | '16' | '17' | '18' | '19' | '20' | '21';
+  formaPago: FormaPago;
   total: number;
   plazo?: number;
   unidadTiempo?: string;
 }
 
 export class Pago {
-  private _formaPago: '01' | '15' | '16' | '17' | '18' | '19' | '20' | '21';
+  private _formaPago: FormaPago;
   private _total: number;
   private _plazo = 0;
   private _unidadTiempo = 'dias';
@@ -30,7 +31,7 @@ export class Pago {
     this._unidadTiempo = unidadTiempo;
   }
 
-  get formaPago(): '01' | '15' | '16' | '17' | '18' | '19' | '20' | '21' {
+  get formaPago(): FormaPago {
     return this._formaPago;
   }
 

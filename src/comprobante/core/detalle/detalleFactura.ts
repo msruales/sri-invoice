@@ -29,4 +29,8 @@ export class DetalleFactura extends DetalleBase {
   get codigoAuxiliar() {
     return this._codigoAuxiliar;
   }
+
+  codigosProducto(): Array<[string, string | undefined]> {
+    return [['codigoPrincipal', this._codigoPrincipal], ['codigoAuxiliar', this._codigoAuxiliar]];
+  }
 }

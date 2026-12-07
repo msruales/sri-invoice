@@ -1,9 +1,10 @@
+import { Ambiente, CodigoDocumento } from '../catalogos';
 export type TaxInfo = {
     /*
     pruebas 1
     produccion 2
     */
-    ambiente: '1' | '2';
+    ambiente: Ambiente;
     tipoEmision: number;
     razonSocial: string;
     nombreComercial: string;
@@ -19,7 +20,7 @@ export type TaxInfo = {
     GUÍA DE REMISIÓN 06
     COMPROBANTE DE RETENCIÓN 07
     */
-    codDoc: '01' | '03' | '04' | '05' | '06' | '07';
+    codDoc: CodigoDocumento;
     estab: string;
     ptoEmi: string;
     secuencial: string;

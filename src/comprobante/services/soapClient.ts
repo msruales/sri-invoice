@@ -1,21 +1,9 @@
 import { createClient, Client } from 'soap';
+import { SoapOptions } from './tipos';
+import { cacheClientes } from './cacheClientes';
 
-export interface SoapOptions {
-  /** Timeout de la descarga del WSDL, en ms. */
-  wsdlTimeoutMs?: number;
-  /** Reintentos adicionales al descargar el WSDL (aún no se ha enviado nada al SRI). */
-  wsdlRetries?: number;
-  /** Espera inicial entre reintentos, en ms; se duplica en cada intento. */
-  retryDelayMs?: number;
-  /**
-   * Timeout de la operación SOAP, en ms.
-   * Recepción: sin límite por defecto, como antes, para no cortar un envío
-   * que el SRI sí recibió. Autorización: 10 s por defecto.
-   */
-  operationTimeoutMs?: number;
-  /** Reintentos adicionales de la consulta de autorización (solo lectura). */
-  authorizationRetries?: number;
-}
+export { SoapOptions };
+
 
 // Peor caso de la autorización con estos valores: WSDL 3 x 8 s + 1 s + 2 s,
 // más consulta 2 x 10 s + 1 s ≈ 48 s, por debajo de los 60 s de una función HTTP.
@@ -28,7 +16,7 @@ const DEFAULT_OPTIONS = {
 
 // Un cliente por URL de WSDL, reutilizado entre llamadas de la misma instancia.
 // Se configura con las opciones de la primera llamada para esa URL.
-const clientCache = new Map<string, Promise<Client>>();
+const clientCache = cacheClientes as Map<string, Promise<Client>>;
 
 export function resolveSoapOptions(options: SoapOptions = {}) {
   return { ...DEFAULT_OPTIONS, ...options };
@@ -105,12 +93,4 @@ export function callSoapOperation(
       requestOptions,
     );
   });
-}
-
-/**
- * Vacía la caché de clientes de esta librería (útil en tests).
- * La librería soap mantiene además su propia caché interna del WSDL.
- */
-export function clearSoapClientCache(): void {
-  clientCache.clear();
 }

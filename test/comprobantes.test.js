@@ -1,27 +1,10 @@
-// Suite completa de tests para verificar funcionamiento
-const { preciseCalculation, formatNumber } = require('./dist/comprobante/utils/formatNumber');
-const { Factura } = require('./dist/comprobante/core/factura/factura');
-const { NotaCredito } = require('./dist/comprobante/core/nota-credito/notaCredito');
-const { DetalleFactura } = require('./dist/comprobante/core/detalle/detalleFactura');
-const { DetalleNotaCredito } = require('./dist/comprobante/core/detalle/detalleNotaCredito');
-const { Pago } = require('./dist/comprobante/core/pago/pago');
-
-console.log('🧪 === SUITE DE TESTS COMPLETA ===\n');
-
-let testsPassados = 0;
-let testsTotales = 0;
-
-function test(nombre, callback) {
-  testsTotales++;
-  console.log(`🔍 TEST ${testsTotales}: ${nombre}`);
-  try {
-    callback();
-    console.log(`✅ PASÓ\n`);
-    testsPassados++;
-  } catch (error) {
-    console.log(`❌ FALLÓ: ${error.message}\n`);
-  }
-}
+// Tests de cálculo, XML y validaciones de los comprobantes (Jest)
+const { preciseCalculation, formatNumber } = require('../dist/comprobante/utils/formatNumber');
+const { Factura } = require('../dist/comprobante/core/factura/factura');
+const { NotaCredito } = require('../dist/comprobante/core/nota-credito/notaCredito');
+const { DetalleFactura } = require('../dist/comprobante/core/detalle/detalleFactura');
+const { DetalleNotaCredito } = require('../dist/comprobante/core/detalle/detalleNotaCredito');
+const { Pago } = require('../dist/comprobante/core/pago/pago');
 
 // ========================================
 // TEST 1: Función de precisión decimal
@@ -429,7 +412,7 @@ test('NotaCredito calcula valorModificacion igual que factura con descuentos e I
 // ========================================
 // TESTS 11-17: regresiones de XML
 // ========================================
-const { InfoTributaria } = require('./dist/comprobante/core/info-tributaria/infoTributaria');
+const { InfoTributaria } = require('../dist/comprobante/core/info-tributaria/infoTributaria');
 
 function nuevaInfoTributaria(extra = {}) {
   return new InfoTributaria({
@@ -672,7 +655,7 @@ test('RUC Proveedor (Anexo 26), campos adicionales (Anexo 24) y placa (Anexo 25)
   if (!xml.includes('<campoAdicional nombre="RUC Proveedor">1003748488001</campoAdicional>')) throw new Error('falta RUC Proveedor');
   if (!xml.includes('<campoAdicional nombre="Gran Contribuyente">Resolución NAC-DGERCGC26-00000001</campoAdicional>')) throw new Error('falta campo libre');
   if (!/<moneda>DOLAR<\/moneda>\s*<placa>PCM0123<\/placa>\s*<pagos>/.test(xml)) throw new Error('placa fuera de lugar');
-  const nc = new NotaCredito({ ...baseComprobante(nuevaInfoTributaria(), { rucProveedor: '1003748488001' }), fechaEmisionDocSustento: '01/12/2025', motivo: 'm' });
+  const nc = new NotaCredito({ ...baseComprobante(nuevaInfoTributaria(), { rucProveedor: '1003748488001' }), fechaEmisionDocSustento: '01/12/2025', motivo: 'm', numDocModificado: '001-002-000000001' });
   const nd = new DetalleNotaCredito({ codigoInterno: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 }); nd.addImpuesto(2, 4, 15); nc.addDetalle(nd);
   if (!nc.generateComprobanteXml().invoiceXml.includes('nombre="RUC Proveedor">1003748488001<')) throw new Error('NC sin RUC Proveedor');
   esperaError(() => facturaSimple({ rucProveedor: '123' }).generateComprobanteXml(), 'rucProveedor debe tener 13');
@@ -686,7 +669,7 @@ test('RUC Proveedor (Anexo 26), campos adicionales (Anexo 24) y placa (Anexo 25)
 });
 
 test('Clave de acceso estable: se calcula una vez y es determinista con codigoNumerico', () => {
-  const { generarCodigoNumerico } = require('./dist');
+  const { generarCodigoNumerico } = require('../dist');
   const f = facturaSimple();
   if (f.accessKey !== f.accessKey) throw new Error('la clave cambia en cada lectura');
   const codigo = generarCodigoNumerico('secreto', ['1790012345001', '01', '001', '002', 1, '01/12/2025', '1']);
@@ -707,23 +690,51 @@ test('precioUnitario admite hasta 6 decimales y mantiene 2 mínimo', () => {
   if (mk(0.123456) !== '0.123456') throw new Error(`0.123456 -> ${mk(0.123456)}`);
 });
 
-// ========================================
-// RESUMEN FINAL
-// ========================================
-console.log('📊 === RESUMEN DE TESTS ===');
-console.log(`Tests ejecutados: ${testsTotales}`);
-console.log(`Tests pasados: ✅ ${testsPassados}`);
-console.log(`Tests fallidos: ❌ ${testsTotales - testsPassados}`);
-console.log(`Porcentaje éxito: ${Math.round((testsPassados / testsTotales) * 100)}%`);
+describe('Validaciones que protegen la clave de acceso', () => {
+  test.each([
+    ['secuencial negativo', { secuencial: -3 }, 'secuencial debe ser un entero'],
+    ['secuencial decimal', { secuencial: 3.7 }, 'secuencial debe ser un entero'],
+    ['secuencial de más de 9 dígitos', { secuencial: 1e12 }, 'secuencial debe ser un entero'],
+    ['secuencial cero', { secuencial: 0 }, 'secuencial debe ser un entero'],
+    ['establecimiento de 1 dígito', { codEstablecimiento: '1' }, 'codEstablecimiento debe tener 3 dígitos'],
+    ['punto de emisión con letras', { codPtoEmision: 'ABC' }, 'codPtoEmision debe tener 3 dígitos'],
+    ['razón social vacía', { razonSocial: '  ' }, 'razonSocial es obligatorio'],
+  ])('rechaza %s', (_caso, info, mensaje) => {
+    esperaError(() => facturaSimple({}, info).generateComprobanteXml(), mensaje);
+  });
 
-if (testsPassados === testsTotales) {
-  console.log('\n🎉 ¡TODOS LOS TESTS PASARON!');
-  console.log('✅ El sistema está funcionando correctamente');
-  console.log('✅ La precisión decimal está implementada');
-  console.log('✅ La tolerancia funciona como esperado');
-  console.log('✅ Seguro para hacer cambios futuros');
-} else {
-  console.log('\n⚠️  ALGUNOS TESTS FALLARON');
-  console.log('❌ Revisar implementación antes de hacer cambios');
-  process.exit(1);
-}
+  test('rechaza fechas que no existen (31/02)', () => {
+    esperaError(() => facturaSimple({ fechaEmision: '31/02/2025' }).generateComprobanteXml(), 'Formato de fecha invalido');
+  });
+
+  test('rechaza una factura sin pagos y un pago que no cuadra, junto con otros errores', () => {
+    const sinPagos = new Factura(baseComprobante(nuevaInfoTributaria()));
+    const d = new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+    d.addImpuesto(2, 4, 15);
+    sinPagos.addDetalle(d);
+    esperaError(() => sinPagos.generateComprobanteXml(), 'debe tener al menos una forma de pago');
+    // el error de pago ya no oculta los demás: se informan juntos
+    let mensaje = '';
+    try {
+      facturaSimple({ razonSocialComprador: '' }, {}, 15, 99).generateComprobanteXml();
+    } catch (e) {
+      mensaje = e.message;
+    }
+    expect(mensaje).toContain('no coincide con el importe total');
+    expect(mensaje).toContain('razonSocialComprador es obligatorio');
+  });
+
+  test('la nota de crédito exige numDocModificado y fechaEmisionDocSustento válidos', () => {
+    const nc = (extra) => {
+      const n = new NotaCredito({ ...baseComprobante(nuevaInfoTributaria()), fechaEmisionDocSustento: '01/12/2025', motivo: 'm', numDocModificado: '001-002-000000001', ...extra });
+      const det = new DetalleNotaCredito({ codigoInterno: '1', descripcion: 'p', cantidad: 1, precioUnitario: 10 });
+      det.addImpuesto(2, 4, 15);
+      n.addDetalle(det);
+      return n;
+    };
+    nc({}).generateComprobanteXml();
+    esperaError(() => nc({ numDocModificado: undefined }).generateComprobanteXml(), 'numDocModificado es obligatorio');
+    esperaError(() => nc({ numDocModificado: '1-2-3' }).generateComprobanteXml(), 'numDocModificado es obligatorio');
+    esperaError(() => nc({ fechaEmisionDocSustento: '31/02/2025' }).generateComprobanteXml(), 'fechaEmisionDocSustento');
+  });
+});

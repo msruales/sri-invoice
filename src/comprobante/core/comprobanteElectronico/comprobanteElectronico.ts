@@ -1,10 +1,12 @@
+import { ValidacionSriError } from '../../errores';
+import { TipoIdentificacion } from '../catalogos';
 import { InfoTributaria } from '../info-tributaria/infoTributaria';
 import { Impuesto } from '../impuesto/impuesto';
 import { DetalleBase } from '../detalle/detalleBase';
 import { formatNumber, generateAccessKey, preciseCalculation } from '../../utils';
 import { ExpandObject } from 'xmlbuilder2/lib/interfaces';
-import { create } from 'xmlbuilder2';
-import { CONSUMIDOR_FINAL_ID, ValidadorComprobante } from '../validaciones';
+import { documentoXml } from '../xml/secciones';
+import { CONSUMIDOR_FINAL_ID, esFechaValida, ValidadorComprobante } from '../validaciones';
 
 export interface IComprobanteElectronico {
     infoTributaria: InfoTributaria;
@@ -17,7 +19,7 @@ export interface IComprobanteElectronico {
   VENTA A CONSUMIDOR FINAL* 07
   IDENTIFICACIÓN DELEXTERIOR* 08
   */
-    tipoIdentificacionComprador: '04' | '05' | '06' | '07' | '08';
+    tipoIdentificacionComprador: TipoIdentificacion;
     razonSocialComprador: string;
     identificacionComprador: string;
     contribuyenteEspecial?: number | null;
@@ -63,17 +65,21 @@ export function withCodDoc(
   return copy;
 }
 
-export class ComprobanteElectronico {
+/**
+ * Base de los comprobantes. TDetalle es el tipo de detalle que admite cada
+ * comprobante (DetalleFactura, DetalleNotaCredito).
+ */
+export abstract class ComprobanteElectronico<TDetalle extends DetalleBase = DetalleBase> {
   protected infoTributaria: InfoTributaria;
   protected fechaEmision: string;
   protected dirEstablecimiento?: string;
   protected razonSocialComprador: string;
   protected identificacionComprador: string;
-  protected tipoIdentificacionComprador: '04' | '05' | '06' | '07' | '08';
+  protected tipoIdentificacionComprador: TipoIdentificacion;
   protected moneda = 'DOLAR';
   protected _obligadoContabilidad = false;
 
-  detalles: DetalleBase[] = [];
+  detalles: TDetalle[] = [];
 
   protected _accessKey = '';
 
@@ -191,7 +197,7 @@ export class ComprobanteElectronico {
     }, []);
   }
 
-  addDetalle(detalle: DetalleBase): void {
+  addDetalle(detalle: TDetalle): void {
     this.detalles.push(detalle);
   }
 
@@ -199,8 +205,8 @@ export class ComprobanteElectronico {
     const fechaEmision = this.fechaEmision;
     const regex = /^(0[1-9]|[12][0-9]|3[01])\/(0[1-9]|1[012])\/20[0-9]{2}$/;
 
-    if (!regex.test(fechaEmision)) {
-      throw new Error('Formato de fecha invalido');
+    if (!regex.test(fechaEmision) || !esFechaValida(fechaEmision)) {
+      throw new ValidacionSriError('Formato de fecha invalido');
     }
   }
 
@@ -223,6 +229,17 @@ export class ComprobanteElectronico {
   protected validarComun(v: ValidadorComprobante): ValidadorComprobante {
     const it = this.infoTributaria;
     v.regla(/^\d{13}$/.test(String(it.ruc)), 'ruc debe tener 13 dígitos')
+      // La serie y el secuencial forman la clave de acceso: deben tener la longitud exacta
+      .regla(/^\d{3}$/.test(String(it.codEstablecimiento)), 'codEstablecimiento debe tener 3 dígitos (p. ej. 001)')
+      .regla(/^\d{3}$/.test(String(it.codPtoEmision)), 'codPtoEmision debe tener 3 dígitos (p. ej. 001)')
+      .regla(/^\d{9}$/.test(String(it.secuencial)) && Number(it.secuencial) > 0,
+        'secuencial debe ser un entero entre 1 y 999999999')
+      .regla(Number(it.tipoEmision) === 1, 'tipoEmision debe ser 1 (emisión normal)')
+      .regla(/^\d{49}$/.test(this._accessKey), 'la clave de acceso generada no tiene 49 dígitos')
+      .requerido('razonSocial', it.razonSocial)
+      .requerido('dirMatriz', it.dirMatriz)
+      .requerido('razonSocialComprador', this.razonSocialComprador)
+      .requerido('identificacionComprador', this.identificacionComprador)
       .maxLength('razonSocial', it.razonSocial, 300)
       .maxLength('nombreComercial', it.nombreComercial, 300)
       .maxLength('dirMatriz', it.dirMatriz, 300)
@@ -238,7 +255,7 @@ export class ComprobanteElectronico {
         'rucProveedor debe tener 13 dígitos',
       );
 
-    const infoAdicional = this.construirInfoAdicional((this as any).observaciones);
+    const infoAdicional = this.construirInfoAdicional(this.observacionesInfoAdicional());
     const campos = infoAdicional?.campoAdicional ?? [];
     v.regla(
       campos.length <= MAX_CAMPOS_ADICIONALES,
@@ -259,32 +276,38 @@ export class ComprobanteElectronico {
     }
 
     this.detalles.forEach((detalle, i) => {
-      const d = detalle as any;
       const n = `detalle ${i + 1}`;
       const numeroValido = (valor: unknown) => Number.isFinite(Number(valor)) && Number(valor) >= 0;
-      v.regla(numeroValido(d.cantidad), `${n}: cantidad no es un número válido`)
-        .regla(numeroValido(d.precioUnitario), `${n}: precioUnitario no es un número válido`)
-        .regla(numeroValido(d.descuento), `${n}: descuento no es un número válido`);
-      v.maxLength(`${n}: descripcion`, d.descripcion, 300)
-        .maxLength(`${n}: codigoPrincipal`, d.codigoPrincipal, 25)
-        .maxLength(`${n}: codigoAuxiliar`, d.codigoAuxiliar, 25)
-        .maxLength(`${n}: codigoInterno`, d.codigoInterno, 25)
-        .maxLength(`${n}: codigoAdicional`, d.codigoAdicional, 25);
+      v.regla(numeroValido(detalle.cantidad), `${n}: cantidad no es un número válido`)
+        .regla(numeroValido(detalle.precioUnitario), `${n}: precioUnitario no es un número válido`)
+        .regla(numeroValido(detalle.descuento), `${n}: descuento no es un número válido`)
+        .requerido(`${n}: descripcion`, detalle.descripcion)
+        .maxLength(`${n}: descripcion`, detalle.descripcion, 300);
+      detalle.codigosProducto().forEach(([campo, valor]) => v.maxLength(`${n}: ${campo}`, valor, 25));
     });
     return v;
   }
 
-  protected generateXml(content: string | ExpandObject) {
-    const document = create(content);
-    const xml = document.end({
-      prettyPrint: true,
-      headless: true,
-    });
-    return `<?xml version="1.0" encoding="UTF-8"?>\n${xml}`;
+
+  /**
+   * XML del comprobante (sin firmar) y su clave de acceso: arma el contenido,
+   * valida las reglas del SRI y lo serializa.
+   */
+  generateComprobanteXml(): { invoiceXml: string; accessKey: string } {
+    const accessKey = this.accessKey;
+    const contenido = this.contenidoXml(accessKey);
+    this.validar();
+    return { invoiceXml: documentoXml(contenido), accessKey };
   }
 
-  // Método abstracto para que las subclases lo implementen
-  generateComprobanteXml(): { invoiceXml: string; accessKey: string } {
-    throw new Error('Método no implementado.');
+  /** Objeto del comprobante para el XML (raíz, secciones y detalles). */
+  protected abstract contenidoXml(claveAcceso: string): ExpandObject;
+
+  /** Valida las reglas de la ficha técnica; lanza un error con todos los problemas. */
+  protected abstract validar(): void;
+
+  /** Observaciones para infoAdicional; las subclases que las admiten la sobrescriben. */
+  protected observacionesInfoAdicional(): string | undefined {
+    return undefined;
   }
 }

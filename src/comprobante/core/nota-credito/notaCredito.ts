@@ -1,30 +1,31 @@
-import { NoteCredit } from '../types';
+import { CodigoDocumento } from '../catalogos';
+import { DetailNoteCredit, NoteCredit } from '../types';
 import {
   ComprobanteElectronico,
   IComprobanteElectronico,
   withCodDoc,
 } from '../comprobanteElectronico/comprobanteElectronico';
 import { DetalleNotaCredito } from '../detalle/detalleNotaCredito';
-import { formatCantidad, formatNumber, preciseCalculation } from '../../utils';
-import { ValidadorComprobante } from '../validaciones';
+import { formatNumber, preciseCalculation } from '../../utils';
+import { detalleXml, infoTributariaXml } from '../xml/secciones';
+import { esFechaValida, ValidadorComprobante } from '../validaciones';
 
 export interface INotaCredito extends IComprobanteElectronico {
     rise?: string;
     /*
     FACTURA 01 LIQUIDACIÓN DE COMPRA DEBIENES Y PRESTACIÓN DE SERVICIOS 03 NOTA DE CRÉDITO 04 NOTA DE DÉBITO 05 GUÍA DE REMISIÓN 06 COMPROBANTE DE RETENCIÓN 07
     */
-    codDocModificado?: '04' | '05' | '06' | '07' | '01' | '03';
+    codDocModificado?: CodigoDocumento;
     numDocModificado?: string;
     fechaEmisionDocSustento: string;
     motivo: string;
 }
 
-export class NotaCredito extends ComprobanteElectronico {
+export class NotaCredito extends ComprobanteElectronico<DetalleNotaCredito> {
   private contribuyenteEspecial?: number | null;
-  detalles: DetalleNotaCredito[] = [];
 
   protected rise?: string;
-  protected codDocModificado: '04' | '05' | '06' | '07' | '01' | '03';
+  protected codDocModificado: CodigoDocumento;
   protected numDocModificado?: string;
   protected fechaEmisionDocSustento: string;
   protected motivo: string;
@@ -96,29 +97,12 @@ export class NotaCredito extends ComprobanteElectronico {
     return formatNumber(total);
   }
 
-  generateComprobanteXml(): { invoiceXml: string; accessKey: string } {
-    const accessKeyGenerated = this.accessKey;
-    const invoiceObject: NoteCredit = {
+  protected contenidoXml(claveAcceso: string): NoteCredit {
+    return {
       notaCredito: {
         '@id': 'comprobante',
         '@version': '1.1.0',
-        'infoTributaria': {
-          ambiente: this.infoTributaria.ambiente,
-          tipoEmision: this.infoTributaria.tipoEmision,
-          razonSocial: this.infoTributaria.razonSocial,
-          nombreComercial: this.infoTributaria.nombreComercial,
-          ruc: this.infoTributaria.ruc,
-          claveAcceso: accessKeyGenerated,
-          codDoc: this.infoTributaria.codDoc,
-          estab: this.infoTributaria.codEstablecimiento,
-          ptoEmi: this.infoTributaria.codPtoEmision,
-          secuencial: this.infoTributaria.secuencial,
-          dirMatriz: this.infoTributaria.dirMatriz,
-          // Orden de la ficha: regimenMicroempresas, agenteRetencion, contribuyenteRimpe
-          regimenMicroempresas: this.infoTributaria.regimenMicroempresas,
-          agenteRetencion: this.infoTributaria.agenteRetencion,
-          contribuyenteRimpe: this.infoTributaria.contribuyenteRimpe,
-        },
+        'infoTributaria': infoTributariaXml(this.infoTributaria, claveAcceso),
         'infoNotaCredito': {
           fechaEmision: this.fechaEmision,
           dirEstablecimiento: this.dirEstablecimiento,
@@ -145,41 +129,26 @@ export class NotaCredito extends ComprobanteElectronico {
           motivo: this.motivo,
         },
         'detalles': {
-          detalle: this.detalles.map((detalle) => ({
-            codigoInterno: detalle.codigoInterno,
-            codigoAdicional: detalle.codigoAdicional,
-            descripcion: detalle.descripcion,
-            cantidad: formatCantidad(detalle.cantidad),
-            precioUnitario: detalle.precioUnitario,
-            descuento: detalle.descuento,
-            precioTotalSinImpuesto: formatNumber(
-              detalle.precioTotalSinImpuesto,
-            ),
-            impuestos: {
-              impuesto: detalle.impuestos.map((impuesto) => ({
-                codigo: impuesto.codigo,
-                codigoPorcentaje: impuesto.codigoPorcentaje,
-                tarifa: impuesto.tarifaXml(),
-                baseImponible: impuesto.baseImponible,
-                valor: impuesto.valor,
-              })),
-            },
-          })),
+          detalle: this.detalles.map((detalle) => detalleXml(detalle) as unknown as DetailNoteCredit),
         },
         'infoAdicional': this.construirInfoAdicional(),
       },
     };
+  }
 
+  protected validar(): void {
     this.validarComun(new ValidadorComprobante())
       .regla(
         this.tipoIdentificacionComprador !== '07',
         'la nota de crédito no admite consumidor final (07); identifique al comprador',
       )
+      .requerido('motivo', this.motivo)
       .maxLength('motivo', this.motivo, 300)
+      .regla(/^\d{3}-\d{3}-\d{9}$/.test(String(this.numDocModificado ?? '')),
+        'numDocModificado es obligatorio con el formato 001-001-000000001')
+      .regla(esFechaValida(this.fechaEmisionDocSustento), 'fechaEmisionDocSustento debe ser una fecha dd/mm/aaaa válida')
       .maxLength('contribuyenteEspecial', this.contribuyenteEspecial, 13)
       .lanzarSiHayErrores('Nota de crédito');
-    const invoiceXml = this.generateXml(invoiceObject);
-    const accessKey = accessKeyGenerated;
-    return { invoiceXml, accessKey };
   }
+
 }

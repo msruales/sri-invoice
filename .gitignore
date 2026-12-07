@@ -34,3 +34,6 @@ logs/
 *.log
 
 *.p12
+
+# Solo se versiona el código fuente TypeScript
+src/**/*.js

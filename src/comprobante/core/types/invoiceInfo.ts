@@ -1,3 +1,4 @@
+import { TipoIdentificacion } from '../catalogos';
 export type InvoiceInfo = {
     fechaEmision: string;
     dirEstablecimiento: string | undefined;
@@ -18,7 +19,7 @@ export type InvoiceInfo = {
     VENTA A CONSUMIDOR FINAL* 07
     IDENTIFICACIÓN DEL EXTERIOR* 08
     */
-    tipoIdentificacionComprador: '04' | '05' | '06' | '07' | '08';
+    tipoIdentificacionComprador: TipoIdentificacion;
     guiaRemision?: string;
     razonSocialComprador: string;
     identificacionComprador: string;

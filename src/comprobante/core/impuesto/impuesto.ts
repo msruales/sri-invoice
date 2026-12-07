@@ -5,16 +5,11 @@ export const CODIGO_ICE = 3;
 export const CODIGO_IRBPNR = 5;
 
 export class Impuesto {
-  // @ts-ignore
-  private _codigo: number;
-  // @ts-ignore
-  private _codigoPorcentaje: number;
-  // @ts-ignore
-  private _tarifa: number;
-  // @ts-ignore
-  private _baseImponible: number;
-  // @ts-ignore
-  private _valor: number;
+  private _codigo = 0;
+  private _codigoPorcentaje = 0;
+  private _tarifa = 0;
+  private _baseImponible = 0;
+  private _valor = 0;
 
   get codigo(): string {
     return this._codigo.toString();

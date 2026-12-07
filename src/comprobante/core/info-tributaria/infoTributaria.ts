@@ -1,9 +1,10 @@
+import { Ambiente, CodigoDocumento } from '../catalogos';
 export interface IInfoTributaria {
-    ambiente: '1' | '2';
+    ambiente: Ambiente;
     tipoEmision?: number;
     razonSocial: string;
     ruc: string;
-    codDoc?: '04' | '05' | '06' | '07' | '01' | '03';
+    codDoc?: CodigoDocumento;
     nombreComercial: string;
     codEstablecimiento?: string;
     codPtoEmision?: string;
@@ -17,11 +18,11 @@ export interface IInfoTributaria {
 }
 
 export class InfoTributaria {
-  private _ambiente: '1' | '2';
+  private _ambiente: Ambiente;
   private _tipoEmision = 1;
   private _razonSocial: string;
   private _ruc: string;
-  private _codDoc: '04' | '05' | '06' | '07' | '01' | '03' = '01';
+  private _codDoc: CodigoDocumento = '01';
   private _nombreComercial: string;
   private _codEstablecimiento = '001';
   private _codPtoEmision = '002';
@@ -63,7 +64,7 @@ export class InfoTributaria {
     this._regimenMicroempresas = regimenMicroempresas;
   }
 
-  get ambiente(): '1' | '2' {
+  get ambiente(): Ambiente {
     return this._ambiente;
   }
 
@@ -87,11 +88,11 @@ export class InfoTributaria {
     return this._secuencial.toString().padStart(9, '0');
   }
 
-  get codDoc(): '04' | '05' | '06' | '07' | '01' | '03' {
+  get codDoc(): CodigoDocumento {
     return this._codDoc;
   }
 
-  set codDoc(codDoc: '04' | '05' | '06' | '07' | '01' | '03') {
+  set codDoc(codDoc: CodigoDocumento) {
     this._codDoc = codDoc;
   }
 

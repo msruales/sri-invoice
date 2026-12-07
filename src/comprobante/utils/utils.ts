@@ -1,3 +1,4 @@
+import { Ambiente, CodigoDocumento } from '../core/catalogos';
 import { createHmac } from 'crypto';
 
 export type GenerateAccessKey = {
@@ -12,9 +13,9 @@ export type GenerateAccessKey = {
   GUÍA DE REMISIÓN 06
   COMPROBANTE DE RETENCIÓN 07
   */
-  codDoc: '01' | '03' | '04' | '05' | '06' | '07';
+  codDoc: CodigoDocumento;
   ruc: string;
-  environment: '1' | '2';
+  environment: Ambiente;
   establishment: string;
   emissionPoint: string;
   sequential: string;
