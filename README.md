@@ -81,9 +81,15 @@ npm run build
 npm test
 ```
 
+`npm test` compila, comprueba los tipos (`test/tipos.ts`) y ejecuta Jest:
+
+- **`test/comprobantes.test.js`**: cálculos, XML y validaciones de factura y nota de crédito.
+- **`test/firma.test.js`**: firma XAdES con un certificado generado (digest, firma RSA, hora de firma en varias zonas horarias y formatos del `.p12`).
+
+GitHub Actions (`.github/workflows/ci.yml`) ejecuta lo mismo en cada pull request.
+
 ### Herramientas de desarrollo incluidas
 
-- **`test-suite.js`**: Suite completa de tests automatizados
 - **`debug-factura.js`**: Herramienta para debugging de facturas específicas
 - **`logger-factura.js`**: Sistema de logging para capturar y analizar errores
 
@@ -93,6 +99,21 @@ npm test
 - **Tolerancia automática**: Acepta diferencias ≤0.01 centavos por redondeo
 - **Validación robusta**: Rechaza diferencias significativas (>0.01)
 - **Logging detallado**: Captura datos de entrada y cálculos paso a paso
+
+## Versiones
+
+Los consumidores instalan la librería desde GitHub **por tag**, no por rama:
+
+```json
+"sri-invoice": "github:msruales/sri-invoice#v1.1.0"
+```
+
+Para publicar una versión:
+
+1. Actualizar `version` en `package.json` y agregar la entrada en `CHANGELOG.md`.
+2. Mergear a `main` con el CI en verde.
+3. Crear y subir el tag desde `main`: `git tag v1.1.0 && git push origin v1.1.0`.
+4. En el proyecto que la usa, cambiar la dependencia a `#v1.1.0` y ejecutar `npm install sri-invoice`.
 
 ## Actualización del Paquete
 
