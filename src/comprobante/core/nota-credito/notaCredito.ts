@@ -48,6 +48,7 @@ export class NotaCredito extends ComprobanteElectronico {
     telefonoComprador,
     rucProveedor,
     camposAdicionales,
+    codigoNumerico,
   }: INotaCredito) {
     super({
       correoComprador,
@@ -64,6 +65,7 @@ export class NotaCredito extends ComprobanteElectronico {
       obligadoContabilidad,
       rucProveedor,
       camposAdicionales,
+      codigoNumerico,
     });
     this.contribuyenteEspecial = contribuyenteEspecial;
     this.correoComprador = correoComprador;

@@ -673,14 +673,20 @@ function extractPrivateKeyData(privateKey) {
   return { modulus, exponent };
 }
 
+/**
+ * Fecha y hora de firma en hora local con su desfase (p. ej. 2026-12-07T15:20:00-05:00).
+ * Antes se usaba la hora UTC con el desfase local, lo que fuera de UTC dejaba la firma
+ * en el futuro (en Ecuador, 5 horas) y el SRI respondía 39 FIRMA INVALIDA.
+ */
 function getDate() {
-  const date = new Date();
-  const offset = date.getTimezoneOffset();
-  const offsetHours = Math.abs(Math.floor(offset / 60)).toString().padStart(2, '0');
-  const offsetMinutes = Math.abs(offset % 60).toString().padStart(2, '0');
-  const sign = offset <= 0 ? '+' : '-';
-
-  return date.toISOString().slice(0, 19) + sign + offsetHours + ':' + offsetMinutes;
+  const now = new Date();
+  const offsetMinutes = -now.getTimezoneOffset(); // positivo al este de UTC
+  const local = new Date(now.getTime() + offsetMinutes * 60000);
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const abs = Math.abs(offsetMinutes);
+  const hours = String(Math.floor(abs / 60)).padStart(2, '0');
+  const minutes = String(abs % 60).padStart(2, '0');
+  return `${local.toISOString().slice(0, 19)}${sign}${hours}:${minutes}`;
 }
 
 // Firma moderna con C14N real (Uanataca, Lazzate, etc.)
@@ -757,12 +763,36 @@ function _signModern(xml, p12Data) {
   return xml.replace(/(<[^<]+)$/, signatureTag + '$1');
 }
 
+/**
+ * Certificado .p12 a partir de cualquiera de las formas admitidas:
+ * - URL (http, https o data:) desde la que se descarga, como hasta ahora;
+ * - contenido del archivo: Buffer, Uint8Array o ArrayBuffer (p. ej. Buffer.from(base64, 'base64')).
+ */
+async function obtenerP12(origen) {
+  if (typeof origen === 'string') {
+    return getP12FromUrl(origen);
+  }
+  if (origen instanceof ArrayBuffer) {
+    if (origen.byteLength === 0) throw new Error('El certificado .p12 está vacío');
+    return origen;
+  }
+  if (ArrayBuffer.isView(origen)) {
+    if (origen.byteLength === 0) throw new Error('El certificado .p12 está vacío');
+    return origen.buffer.slice(origen.byteOffset, origen.byteOffset + origen.byteLength);
+  }
+  throw new Error('Certificado inválido: indique una URL o el contenido del .p12 (Buffer)');
+}
+
 // ============================================
 // Función principal con detección automática
 // ============================================
 
+/**
+ * Firma el comprobante. p12Path puede ser la URL del .p12 o su contenido
+ * (Buffer, Uint8Array o ArrayBuffer).
+ */
 async function sign(p12Path, p12Password, xmlIn) {
-  const arrayBuffer = await getP12FromUrl(p12Path);
+  const arrayBuffer = await obtenerP12(p12Path);
   let xml = normalizeXml(xmlIn);
 
   // Extraer datos del certificado P12
@@ -782,7 +812,7 @@ async function sign(p12Path, p12Password, xmlIn) {
 
 // Función específica para Uanataca (exportada por compatibilidad)
 async function signUanataca(p12Path, p12Password, xmlIn) {
-  const arrayBuffer = await getP12FromUrl(p12Path);
+  const arrayBuffer = await obtenerP12(p12Path);
   let xml = normalizeXml(xmlIn);
   const p12Data = extractP12Data(arrayBuffer, p12Password);
   return _signModern(xml, p12Data);
@@ -790,7 +820,7 @@ async function signUanataca(p12Path, p12Password, xmlIn) {
 
 // Función específica para Lazzate (exportada por compatibilidad)
 async function signLazzate(p12Path, p12Password, xmlIn) {
-  const arrayBuffer = await getP12FromUrl(p12Path);
+  const arrayBuffer = await obtenerP12(p12Path);
   let xml = normalizeXml(xmlIn);
   const p12Data = extractP12Data(arrayBuffer, p12Password);
   return _signModern(xml, p12Data);
@@ -798,7 +828,7 @@ async function signLazzate(p12Path, p12Password, xmlIn) {
 
 // Función específica para ANF (exportada por compatibilidad)
 async function signAnf(p12Path, p12Password, xmlIn) {
-  const arrayBuffer = await getP12FromUrl(p12Path);
+  const arrayBuffer = await obtenerP12(p12Path);
   let xml = normalizeXml(xmlIn);
   const p12Data = extractP12Data(arrayBuffer, p12Password);
   return _signModern(xml, p12Data);

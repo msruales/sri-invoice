@@ -30,6 +30,11 @@ export interface IComprobanteElectronico {
      * Se emite como campoAdicional nombre="RUC Proveedor".
      */
     rucProveedor?: string;
+    /**
+     * Código numérico (8 dígitos) de la clave de acceso. Si no se indica se genera
+     * al azar. Use generarCodigoNumerico() para que los reintentos repitan la clave.
+     */
+    codigoNumerico?: string;
     /** Campos adicionales libres (p. ej. "Gran Contribuyente", Anexo 24). */
     camposAdicionales?: CampoAdicional[];
 }
@@ -75,6 +80,7 @@ export class ComprobanteElectronico {
   protected correoComprador: string | undefined;
   protected telefonoComprador?: string;
   protected rucProveedor?: string;
+  protected codigoNumerico?: string;
   protected camposAdicionales: CampoAdicional[] = [];
 
   constructor({
@@ -90,6 +96,7 @@ export class ComprobanteElectronico {
     correoComprador,
     rucProveedor,
     camposAdicionales = [],
+    codigoNumerico,
   }: IComprobanteElectronico) {
     this.infoTributaria = infoTributaria;
     this.fechaEmision = fechaEmision;
@@ -103,6 +110,7 @@ export class ComprobanteElectronico {
     this.telefonoComprador = telefonoComprador;
     this.rucProveedor = rucProveedor;
     this.camposAdicionales = camposAdicionales;
+    this.codigoNumerico = codigoNumerico;
   }
 
   get obligadoContabilidad(): 'SI' | 'NO' {
@@ -116,7 +124,9 @@ export class ComprobanteElectronico {
     return formatNumber(total);
   }
 
+  /** Clave de acceso; se calcula una sola vez por comprobante. */
   get accessKey(): string {
+    if (this._accessKey) return this._accessKey;
     this.checkDate();
     const accessKey = generateAccessKey({
       date: this.fechaEmision,
@@ -126,6 +136,7 @@ export class ComprobanteElectronico {
       establishment: this.infoTributaria.codEstablecimiento,
       emissionPoint: this.infoTributaria.codPtoEmision,
       sequential: this.infoTributaria.secuencial,
+      numericCode: this.codigoNumerico,
     });
     this._accessKey = accessKey;
     return accessKey;

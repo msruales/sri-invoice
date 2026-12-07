@@ -22,3 +22,4 @@ export {
     InfoTributaria,
     Pago,
 }
+export { generarCodigoNumerico } from './comprobante/utils';

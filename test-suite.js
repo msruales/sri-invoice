@@ -685,6 +685,20 @@ test('RUC Proveedor (Anexo 26), campos adicionales (Anexo 24) y placa (Anexo 25)
   if (sin.generateComprobanteXml().invoiceXml.includes('infoAdicional')) throw new Error('infoAdicional vacío emitido');
 });
 
+test('Clave de acceso estable: se calcula una vez y es determinista con codigoNumerico', () => {
+  const { generarCodigoNumerico } = require('./dist');
+  const f = facturaSimple();
+  if (f.accessKey !== f.accessKey) throw new Error('la clave cambia en cada lectura');
+  const codigo = generarCodigoNumerico('secreto', ['1790012345001', '01', '001', '002', 1, '01/12/2025', '1']);
+  if (!/^\d{8}$/.test(codigo)) throw new Error('código numérico inválido: ' + codigo);
+  if (codigo !== generarCodigoNumerico('secreto', ['1790012345001', '01', '001', '002', 1, '01/12/2025', '1'])) throw new Error('no es determinista');
+  if (codigo === generarCodigoNumerico('otro', ['1790012345001', '01', '001', '002', 1, '01/12/2025', '1'])) throw new Error('no depende del secreto');
+  const a = facturaSimple({ codigoNumerico: codigo }).generateComprobanteXml().accessKey;
+  const b = facturaSimple({ codigoNumerico: codigo }).generateComprobanteXml().accessKey;
+  if (a !== b || a.slice(39, 47) !== codigo) throw new Error(`claves ${a} / ${b}`);
+  esperaError(() => facturaSimple({ codigoNumerico: '123' }).generateComprobanteXml(), '8 dígitos');
+});
+
 test('precioUnitario admite hasta 6 decimales y mantiene 2 mínimo', () => {
   const mk = (p) => new DetalleFactura({ codigoPrincipal: '1', descripcion: 'p', cantidad: 1, precioUnitario: p }).precioUnitario;
   if (mk(0.125) !== '0.125') throw new Error(`0.125 -> ${mk(0.125)}`);
