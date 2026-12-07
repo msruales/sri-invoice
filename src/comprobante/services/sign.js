@@ -38,8 +38,27 @@ export function getP12FromLocalFile(path) {
 
 const CommentNodeIdentifier = '#comment';
 
+// El parser se usa con processEntities: false, así que el texto llega con las
+// entidades sin decodificar (&lt;, &amp;...). Se decodifican antes de escapar según
+// C14N; si no, '&lt;' se convertía en '&amp;lt;' y la firma quedaba inválida.
+function decodeEntities(value) {
+  return String(value).replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-fA-F]+);/g, (entity, name) => {
+    switch (name) {
+      case 'lt': return '<';
+      case 'gt': return '>';
+      case 'amp': return '&';
+      case 'quot': return '"';
+      case 'apos': return "'";
+      default:
+        return String.fromCodePoint(
+          name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10),
+        );
+    }
+  });
+}
+
 function processAttributeValue(value) {
-  return value
+  return decodeEntities(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/"/g, '&quot;')
@@ -49,7 +68,7 @@ function processAttributeValue(value) {
 }
 
 function processTagValue(value) {
-  return value
+  return decodeEntities(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
