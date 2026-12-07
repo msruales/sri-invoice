@@ -1,27 +1,10 @@
-// Suite completa de tests para verificar funcionamiento
-const { preciseCalculation, formatNumber } = require('./dist/comprobante/utils/formatNumber');
-const { Factura } = require('./dist/comprobante/core/factura/factura');
-const { NotaCredito } = require('./dist/comprobante/core/nota-credito/notaCredito');
-const { DetalleFactura } = require('./dist/comprobante/core/detalle/detalleFactura');
-const { DetalleNotaCredito } = require('./dist/comprobante/core/detalle/detalleNotaCredito');
-const { Pago } = require('./dist/comprobante/core/pago/pago');
-
-console.log('🧪 === SUITE DE TESTS COMPLETA ===\n');
-
-let testsPassados = 0;
-let testsTotales = 0;
-
-function test(nombre, callback) {
-  testsTotales++;
-  console.log(`🔍 TEST ${testsTotales}: ${nombre}`);
-  try {
-    callback();
-    console.log(`✅ PASÓ\n`);
-    testsPassados++;
-  } catch (error) {
-    console.log(`❌ FALLÓ: ${error.message}\n`);
-  }
-}
+// Tests de cálculo, XML y validaciones de los comprobantes (Jest)
+const { preciseCalculation, formatNumber } = require('../dist/comprobante/utils/formatNumber');
+const { Factura } = require('../dist/comprobante/core/factura/factura');
+const { NotaCredito } = require('../dist/comprobante/core/nota-credito/notaCredito');
+const { DetalleFactura } = require('../dist/comprobante/core/detalle/detalleFactura');
+const { DetalleNotaCredito } = require('../dist/comprobante/core/detalle/detalleNotaCredito');
+const { Pago } = require('../dist/comprobante/core/pago/pago');
 
 // ========================================
 // TEST 1: Función de precisión decimal
@@ -429,7 +412,7 @@ test('NotaCredito calcula valorModificacion igual que factura con descuentos e I
 // ========================================
 // TESTS 11-17: regresiones de XML
 // ========================================
-const { InfoTributaria } = require('./dist/comprobante/core/info-tributaria/infoTributaria');
+const { InfoTributaria } = require('../dist/comprobante/core/info-tributaria/infoTributaria');
 
 function nuevaInfoTributaria(extra = {}) {
   return new InfoTributaria({
@@ -686,7 +669,7 @@ test('RUC Proveedor (Anexo 26), campos adicionales (Anexo 24) y placa (Anexo 25)
 });
 
 test('Clave de acceso estable: se calcula una vez y es determinista con codigoNumerico', () => {
-  const { generarCodigoNumerico } = require('./dist');
+  const { generarCodigoNumerico } = require('../dist');
   const f = facturaSimple();
   if (f.accessKey !== f.accessKey) throw new Error('la clave cambia en cada lectura');
   const codigo = generarCodigoNumerico('secreto', ['1790012345001', '01', '001', '002', 1, '01/12/2025', '1']);
@@ -706,24 +689,3 @@ test('precioUnitario admite hasta 6 decimales y mantiene 2 mínimo', () => {
   if (mk(1.5) !== '1.50') throw new Error(`1.5 -> ${mk(1.5)}`);
   if (mk(0.123456) !== '0.123456') throw new Error(`0.123456 -> ${mk(0.123456)}`);
 });
-
-// ========================================
-// RESUMEN FINAL
-// ========================================
-console.log('📊 === RESUMEN DE TESTS ===');
-console.log(`Tests ejecutados: ${testsTotales}`);
-console.log(`Tests pasados: ✅ ${testsPassados}`);
-console.log(`Tests fallidos: ❌ ${testsTotales - testsPassados}`);
-console.log(`Porcentaje éxito: ${Math.round((testsPassados / testsTotales) * 100)}%`);
-
-if (testsPassados === testsTotales) {
-  console.log('\n🎉 ¡TODOS LOS TESTS PASARON!');
-  console.log('✅ El sistema está funcionando correctamente');
-  console.log('✅ La precisión decimal está implementada');
-  console.log('✅ La tolerancia funciona como esperado');
-  console.log('✅ Seguro para hacer cambios futuros');
-} else {
-  console.log('\n⚠️  ALGUNOS TESTS FALLARON');
-  console.log('❌ Revisar implementación antes de hacer cambios');
-  process.exit(1);
-}
